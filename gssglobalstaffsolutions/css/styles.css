@@ -664,12 +664,11 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 
 /* ---------- CTA: full screen, a live Manila clock behind a turning gyroscope ---------- */
 .cta {
-  --tx: 0; --ty: 0;
   position: relative; overflow: hidden; isolation: isolate; color: var(--white); text-align: center;
   min-height: 100vh; min-height: 100svh; padding: clamp(110px, 12vw, 160px) var(--gutter) clamp(80px, 10vw, 120px);
   display: grid; place-items: center;
   background:
-    radial-gradient(60% 55% at calc(50% + var(--tx) * 30%) calc(52% + var(--ty) * 30%), rgba(29,74,155,.55), transparent 70%),
+    radial-gradient(60% 55% at 50% 52%, rgba(29,74,155,.55), transparent 70%),
     radial-gradient(120% 90% at 50% 120%, #12306A, transparent 60%),
     var(--navy-950);
 }
@@ -681,8 +680,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .cta__gyro { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; perspective: 1400px; pointer-events: none; }
 .cta__gimbal {
   position: relative; width: min(82vmin, 780px); aspect-ratio: 1; transform-style: preserve-3d;
-  transform: rotateX(calc(62deg + var(--ty) * -24deg)) rotateY(calc(var(--tx) * 28deg));
-  transition: transform .9s var(--ease);
+  transform: rotateX(62deg);
 }
 .cta__ring { position: absolute; inset: 0; border-radius: 50%; border: 1px solid rgba(160,190,255,.24); transform-style: preserve-3d; }
 .cta__ring--b { inset: 9%; border-color: rgba(160,190,255,.18); }
@@ -868,47 +866,29 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
    motion, so the page is complete and static without it.
    ========================================================================== */
 
-/* Headlines rise word by word, tipping up from below */
-.motion .split .sw { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .1em; margin-bottom: -.1em; perspective: 600px; }
+/* Headlines rise word by word */
+.motion .split .sw { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .1em; margin-bottom: -.1em; }
 .motion .split .sw > span {
-  display: inline-block; transform: translateY(105%) rotateX(-55deg); transform-origin: 50% 100%;
+  display: inline-block; transform: translateY(105%);
   transition: transform 1.05s var(--ease) calc(var(--i) * 55ms);
 }
 .motion .split.is-in .sw > span { transform: none; }
 
-/* Groups land one after another, swinging forward in 3D */
-.motion .stagger { perspective: 1200px; }
+/* Groups land one after another */
 .motion .stagger > * {
   --delay: calc(var(--i) * 90ms);
-  opacity: 0; translate: 0 48px; rotate: x 22deg; transform-origin: 50% 0;
-  transition: opacity .8s var(--ease) var(--delay), translate 1s var(--ease) var(--delay), rotate 1s var(--ease) var(--delay),
-    transform .45s var(--ease), background-color .25s, color .25s, box-shadow .25s;
+  opacity: 0; translate: 0 32px;
+  transition: opacity .7s var(--ease) var(--delay), translate .9s var(--ease) var(--delay),
+    background-color .25s, color .25s, box-shadow .25s;
 }
-.motion .stagger.is-in > * { opacity: 1; translate: none; rotate: none; }
-
-/* Pointer tilt, set from --tx / --ty (-0.5 to 0.5) */
-.motion .tilt { --tx: 0; --ty: 0; --tilt-max: 0deg; }
-.motion .step.tilt, .motion .why__list li.tilt {
-  transform: perspective(1000px) rotateX(calc(var(--ty) * -2 * var(--tilt-max))) rotateY(calc(var(--tx) * 2 * var(--tilt-max)));
-}
+.motion .stagger.is-in > * { opacity: 1; translate: none; }
 .motion .why__list li { border-radius: 16px; }
 .motion .why__list li:hover { background-color: rgba(255,255,255,.04); }
 
-/* Hero: the dial leans with the pointer while the cards and glow drift at their own
-   rates, and it tips back while the copy drifts away as you scroll on. The dial stays
-   one flat plane so the portraits keep to their rings at any screen size. */
+/* Hero: the dial tips back while the copy drifts away as you scroll on */
 .motion .dial-wrap { perspective: 1400px; }
-.motion .dial {
-  transform:
-    rotateX(calc(var(--ty, 0) * -2 * var(--tilt-max, 0deg) + var(--hero-out, 0) * 28deg))
-    rotateY(calc(var(--tx, 0) * 2 * var(--tilt-max, 0deg)))
-    scale(calc(1 - var(--hero-out, 0) * .12));
-  transition: transform .6s var(--ease);
-}
-.motion .clock-card { transition: transform .6s var(--ease); }
-.motion .clock-card--you { transform: translate3d(calc(var(--tx, 0) * -34px), calc(var(--ty, 0) * -34px), 0); }
-.motion .clock-card--team { transform: translate3d(calc(var(--tx, 0) * 28px), calc(var(--ty, 0) * 28px), 0); }
-.motion .hero__glow { transition: transform .3s linear; transform: translate3d(calc(var(--tx, 0) * 60px), calc(var(--ty, 0) * 60px + var(--hy, 0) * .32px), 0); }
+.motion .dial { transform: rotateX(calc(var(--hero-out, 0) * 28deg)) scale(calc(1 - var(--hero-out, 0) * .12)); }
+.motion .hero__glow { transform: translate3d(0, calc(var(--hy, 0) * .32px), 0); }
 .motion .hero__copy { opacity: calc(1 - var(--hero-out, 0) * .8); }
 
 /* Hero parallax: --hy is how far you've scrolled into the hero, in px.
@@ -934,14 +914,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .motion .statement__tag { opacity: 0; translate: 0 30px; rotate: x 60deg; transform-origin: 50% 100%; transition: opacity .7s var(--ease) .7s, translate .9s var(--ease) .7s, rotate .9s var(--ease) .7s; }
 .motion .statement__media.is-in .statement__tag { opacity: 1; translate: none; rotate: none; }
 
-/* Recent jobs photo: tilts with the pointer, badge and CV card float above it */
-.motion .jobs__visual { perspective: 1400px; }
-.motion .jobs__photo, .motion .jobs__badge, .motion .jobs__cv { transition: transform .6s var(--ease), opacity .9s var(--ease), translate 1.1s var(--ease), rotate 1.1s var(--ease); }
-.motion .jobs__photo { transform: rotateX(calc(var(--ty, 0) * -2 * var(--tilt-max, 0deg))) rotateY(calc(var(--tx, 0) * 2 * var(--tilt-max, 0deg))); }
-.motion .jobs__photo img { transform: translateY(calc(var(--par, 0) * -12%)) scale(1.18); }
-.motion .jobs__badge { transform: translate3d(calc(var(--tx, 0) * 30px), calc(var(--ty, 0) * 30px), 0); }
-.motion .jobs__cv { transform: translate3d(calc(var(--tx, 0) * 44px), calc(var(--ty, 0) * 44px), 0); }
-.motion .jobs__visual:not(.is-in) .jobs__photo { opacity: 0; translate: 0 60px; rotate: y -14deg; }
+/* Recent jobs photo: rises in, then the badge and CV card slide in beside it */
+.motion .jobs__photo, .motion .jobs__badge, .motion .jobs__cv { transition: transform .3s var(--ease), opacity .9s var(--ease), translate 1.1s var(--ease); }
+.motion .jobs__visual:not(.is-in) .jobs__photo { opacity: 0; translate: 0 60px; }
 .motion .jobs__visual:not(.is-in) .jobs__badge, .motion .jobs__visual:not(.is-in) .jobs__cv { opacity: 0; translate: -40px 0; }
 .motion .jobs__visual.is-in .jobs__badge { transition-delay: 0s, .5s, .5s, .5s; }
 .motion .jobs__visual.is-in .jobs__cv { transition-delay: 0s, .7s, .7s, .7s; }
@@ -952,9 +927,6 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   transform: perspective(1400px) rotateY(calc((1 - var(--settle, 1)) * -22deg)) rotateX(calc((1 - var(--settle, 1)) * 10deg)) scale(calc(.9 + var(--settle, 1) * .1));
 }
 
-/* How it works: step photos drift inside their frames */
-.motion .step__img img { transform: translateY(calc(var(--par, 0) * -12%)) scale(1.2); }
-.motion .step:hover .step__img img { scale: 1.05; }
 
 
 /* ==========================================================================
@@ -962,11 +934,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
    ========================================================================== */
 .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
 .tunnel__grain {
-  position: absolute; inset: -50%; z-index: 3; pointer-events: none; opacity: .1; mix-blend-mode: overlay;
+  position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: .1; mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  animation: grain .9s steps(4) infinite;
 }
-@keyframes grain { 25% { transform: translate(-3%, 2%); } 50% { transform: translate(2%, -4%); } 75% { transform: translate(-1%, 3%); } }
 
 /* ---------- Word tunnel ---------- */
 .tunnel { padding: 0; }
@@ -1049,31 +1019,41 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .field__sun i {
   --size: min(30vw, 380px);
   position: absolute; left: 50%; width: var(--size); height: var(--size); margin-left: calc(var(--size) / -2);
-  bottom: calc(var(--size) * -.5 + var(--rise, .3) * var(--size) * .55);
+  bottom: calc(var(--size) * -.5); transform: translateY(calc(var(--size) * -.47));
   border-radius: 50%; border: 2px solid rgba(255,214,140,.9);
   box-shadow: 0 0 40px rgba(245,180,90,.8), inset 0 0 40px rgba(245,180,90,.5), 0 0 140px 30px rgba(245,160,70,.35);
   background: radial-gradient(circle, rgba(255,200,120,.25), transparent 65%);
 }
-.field__space { position: absolute; inset: 0; perspective: 600px; perspective-origin: calc(50% + var(--mx, 0) * -10%) var(--horizon); transition: perspective-origin 1s var(--ease); }
+.field__space { position: absolute; inset: 0; }
+/* Flat perspective grid drawn once as an image; nothing on it repaints */
 .field__floor {
-  position: absolute; left: 50%; top: calc(var(--horizon) + 150px); width: 5000px; height: 4200px; margin-left: -2500px;
-  transform-origin: 50% 0; transform: translateZ(420px) rotateX(-90deg);
-  background-image:
-    linear-gradient(rgba(245,201,100,.12) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(245,201,100,.28) 2px, transparent 2px);
-  background-size: 140px 140px;
-  animation: floor 10s linear infinite;
-  mask-image: linear-gradient(to top, transparent 0%, transparent 25%, #000 70%);
-  -webkit-mask-image: linear-gradient(to top, transparent 0%, transparent 25%, #000 70%);
+  position: absolute; left: 0; right: 0; top: var(--horizon); bottom: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 400' preserveAspectRatio='none'%3E%3Cg stroke-width='1.2' vector-effect='non-scaling-stroke' fill='none'%3E%3Cline x1='800' y1='0' x2='-4000' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='-3600' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='-3200' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='-2800' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='-2400' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='-2000' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='-1600' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='-1200' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='-800' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='-400' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='0' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='400' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='800' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='1200' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='1600' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='2000' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='2400' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='2800' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='3200' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='3600' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='4000' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='4400' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='4800' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='5200' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='800' y1='0' x2='5600' y2='400' stroke='rgba(245,201,100,.3)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='400.0' x2='1600' y2='400.0' stroke='rgba(245,201,100,.13)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='288.0' x2='1600' y2='288.0' stroke='rgba(245,201,100,.13)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='207.4' x2='1600' y2='207.4' stroke='rgba(245,201,100,.13)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='149.3' x2='1600' y2='149.3' stroke='rgba(245,201,100,.13)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='107.5' x2='1600' y2='107.5' stroke='rgba(245,201,100,.13)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='77.4' x2='1600' y2='77.4' stroke='rgba(245,201,100,.13)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='55.7' x2='1600' y2='55.7' stroke='rgba(245,201,100,.13)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='40.1' x2='1600' y2='40.1' stroke='rgba(245,201,100,.13)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='28.9' x2='1600' y2='28.9' stroke='rgba(245,201,100,.13)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='20.8' x2='1600' y2='20.8' stroke='rgba(245,201,100,.13)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='15.0' x2='1600' y2='15.0' stroke='rgba(245,201,100,.13)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='10.8' x2='1600' y2='10.8' stroke='rgba(245,201,100,.13)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='7.8' x2='1600' y2='7.8' stroke='rgba(245,201,100,.13)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='5.6' x2='1600' y2='5.6' stroke='rgba(245,201,100,.13)' vector-effect='non-scaling-stroke'/%3E%3Cline x1='0' y1='4.0' x2='1600' y2='4.0' stroke='rgba(245,201,100,.13)' vector-effect='non-scaling-stroke'/%3E%3C/g%3E%3C/svg%3E") center top / 100% 100% no-repeat;
+  mask-image: linear-gradient(to bottom, transparent, #000 30%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 30%);
 }
-@keyframes floor { to { background-position: 0 -140px; } }
-.field__world { position: absolute; left: 50%; top: var(--horizon); transform-style: preserve-3d; display: none; }
+/* Two soft bands of light sweep from the horizon toward you (transform and opacity only) */
+.field__floor::before, .field__floor::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; opacity: 0;
+  background: linear-gradient(90deg, transparent, rgba(245,201,100,.55) 30%, rgba(255,220,150,.8) 50%, rgba(245,201,100,.55) 70%, transparent);
+}
+.motion .field__floor::before { animation: field-sweep 7s cubic-bezier(.55,0,.9,.6) infinite; }
+.motion .field__floor::after { animation: field-sweep 7s cubic-bezier(.55,0,.9,.6) -3.5s infinite; }
+@keyframes field-sweep {
+  0% { transform: translateY(0) scaleY(.5); opacity: 0; }
+  15% { opacity: .9; }
+  100% { transform: translateY(var(--floor-h, 340px)) scaleY(3); opacity: 0; }
+}
+/* Role cards stand along the horizon and light up one after another, like desks
+   coming online. Placement and timing come from js/motion.js. */
+.field__world { position: absolute; left: 0; right: 0; top: var(--horizon); height: 0; display: none; }
 .field__card {
-  position: absolute; left: 0; top: 0; width: 150px; height: 210px; padding: 14px; will-change: transform, opacity;
+  position: absolute; left: var(--left, 50%); top: var(--y, 40px); width: 150px; height: 210px; padding: 14px; opacity: 0;
+  transform: translate(-50%, -100%) scale(var(--s, 1)); transform-origin: 50% 100%;
   display: flex; align-items: flex-end; border-radius: 6px;
   font: 500 13px/1.2 "JetBrains Mono", ui-monospace, monospace; text-transform: uppercase; letter-spacing: .03em; color: rgba(255,255,255,.92);
   background: linear-gradient(180deg, rgba(255,236,200,.28), rgba(140,170,255,.06));
-  box-shadow: inset 0 0 0 1px rgba(255,230,190,.45), 0 0 50px rgba(245,190,110,.28);
+  box-shadow: inset 0 0 0 1px rgba(255,230,190,.45), 0 0 40px rgba(245,190,110,.25);
 }
 .field__fog { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent calc(var(--horizon) - 6%), rgba(213,138,58,.18) var(--horizon), transparent calc(var(--horizon) + 14%)), linear-gradient(0deg, rgba(4,10,26,.85), transparent 30%); }
 .field__copy { position: absolute; z-index: 4; left: 0; right: 0; top: max(13%, 110px); padding: 0 24px; text-align: center; }
@@ -1086,6 +1066,25 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .field__lede { margin: 22px auto 0; max-width: 34em; color: rgba(255,255,255,.75); font-size: var(--fs-md); }
 .field__corner { position: absolute; z-index: 4; left: max(32px, calc((100% - 1560px) / 2)); bottom: 32px; display: flex; flex-direction: column; gap: 4px; color: rgba(255,255,255,.55); }
 .motion .field__world { display: block; }
+.motion .field__card { animation: field-card 12s ease-in-out infinite; }
+@keyframes field-card {
+  0% { opacity: 0; translate: 0 14px; }
+  12%, 55% { opacity: 1; translate: 0 0; }
+  70%, 100% { opacity: 0; translate: 0 -6px; }
+}
+/* The sun rises once as the scene arrives, then breathes */
+.motion .field__sun i { transform: translateY(calc(var(--size) * -.1)); transition: transform 2.6s cubic-bezier(.2,.7,.2,1) .2s; }
+.motion .field__stage.is-in .field__sun i { transform: translateY(calc(var(--size) * -.47)); }
+.field__sun i::after {
+  content: ""; position: absolute; inset: -30%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(245,180,90,.32), transparent);
+}
+.motion .field__sun i::after { animation: sun-breathe 5s ease-in-out infinite alternate; }
+@keyframes sun-breathe { from { opacity: .45; } to { opacity: 1; } }
+.field .tunnel__grain { display: none; }
+@media (max-width: 700px) { .field__card:nth-child(n+8) { display: none; } }
+/* Loops sit still while their section is off screen */
+.is-offscreen *, .is-offscreen *::before, .is-offscreen *::after { animation-play-state: paused !important; }
 
 /* ---------- Industries: two orbits around the heading ----------
    js/motion.js places each tag on one of two tilted, counter-turning ellipses and
@@ -1094,7 +1093,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .motion .industries__list li {
   position: absolute; left: 50%; top: 50%; white-space: nowrap; opacity: 0; will-change: transform, opacity;
   pointer-events: auto; display: inline-flex; align-items: center; gap: 10px;
-  background: rgba(255,255,255,.86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  background: rgba(255,255,255,.94);
   box-shadow: inset 0 0 0 1px rgba(11,35,80,.08), 0 14px 30px -14px rgba(11,35,80,.35);
 }
 .motion .industries__list li::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 3px rgba(227,168,43,.18); }

@@ -9,7 +9,6 @@
 
   const root = document.documentElement;
   root.classList.add("motion");
-  const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -68,36 +67,6 @@
     }, { threshold: 0.5 }).observe(stats);
   }
 
-  /* ---------- Pointer tilt (desktop only) ---------- */
-  const tilt = (el, max, target = el) => {
-    if (!finePointer || !el) return;
-    let raf = 0;
-    el.addEventListener("pointermove", (e) => {
-      const r = el.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width - 0.5;
-      const y = (e.clientY - r.top) / r.height - 0.5;
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        target.style.setProperty("--tx", x.toFixed(3));
-        target.style.setProperty("--ty", y.toFixed(3));
-        target.style.setProperty("--tilt-max", `${max}deg`);
-      });
-    });
-    el.addEventListener("pointerleave", () => {
-      cancelAnimationFrame(raf);
-      target.style.setProperty("--tx", 0);
-      target.style.setProperty("--ty", 0);
-    });
-    target.classList.add("tilt");
-  };
-  // The hero dial, cards and glow follow the pointer across the whole hero panel
-  tilt($(".hero__panel"), 7);
-  tilt($(".jobs__visual"), 6);
-  $$(".step").forEach((s) => tilt(s, 7));
-  $$(".why__list li").forEach((li) => tilt(li, 5));
-  // Call to action: the gyroscope and glow follow the pointer
-  tilt($(".cta"), 10);
-
   /* ---------- Scroll-linked values ---------- */
   // p = 0 when the element's top meets the bottom of the screen, 1 when its bottom leaves the top
   const progress = (el) => {
@@ -106,8 +75,7 @@
     return clamp((vh - r.top) / (vh + r.height));
   };
   const scrollers = [];
-  // Scroll speed, shared by the marquee and the industries ring. Declared up here
-  // because the scenes below read it as soon as they're set up.
+  // Scroll speed, read by the marquee
   let lastY = window.scrollY;
   let velocity = 0;
   const onScrollEl = (sel, fn) => { const el = $(sel); if (el) scrollers.push([el, fn]); };
@@ -121,8 +89,6 @@
   });
   // Statement photo: parallax inside its frame
   onScrollEl(".statement__media", (el, p) => el.style.setProperty("--par", (p - 0.5).toFixed(3)));
-  onScrollEl(".jobs__photo", (el, p) => el.style.setProperty("--par", (p - 0.5).toFixed(3)));
-  $$(".step__img").forEach((el) => scrollers.push([el, (e, p) => e.style.setProperty("--par", (p - 0.5).toFixed(3))]));
   // What's included: the photo swings round to face you as it arrives
   onScrollEl(".anno__stage", (el, p) => el.style.setProperty("--settle", clamp((p - 0.08) / 0.4).toFixed(3)));
   // Call to action: the big clock drifts up through the section
@@ -130,8 +96,6 @@
 
   // Kinetic type: the two lines slide past each other and tip as they cross the screen
   onScrollEl(".kinetic", (el, p) => el.style.setProperty("--kp", (p - 0.5).toFixed(3)));
-  // Always on: the sun rises as the scene scrolls up
-  onScrollEl(".field__stage", (el, p) => el.style.setProperty("--rise", clamp(p * 1.4 - 0.1).toFixed(3)));
 
   /* ==========================================================================
      Continuous 3D scenes. One animation loop, running only while a scene is on screen.
@@ -153,20 +117,10 @@
   }, { rootMargin: "100px 0px" });
   const addScene = (el, update) => { scenes.push({ el, update }); sceneIO.observe(el); };
 
-  // Pointer position over an element, eased, from -0.5 to 0.5
-  const pointerOver = (el) => {
-    const m = { x: 0, y: 0, tx: 0, ty: 0 };
-    if (finePointer) {
-      el.addEventListener("pointermove", (e) => {
-        const r = el.getBoundingClientRect();
-        m.tx = (e.clientX - r.left) / r.width - 0.5;
-        m.ty = (e.clientY - r.top) / r.height - 0.5;
-      });
-      el.addEventListener("pointerleave", () => { m.tx = 0; m.ty = 0; });
-    }
-    m.ease = () => { m.x = lerp(m.x, m.tx, 0.06); m.y = lerp(m.y, m.ty, 0.06); };
-    return m;
-  };
+  // CSS loops (floor, cards, gyroscope) pause while their section is off screen
+  const pauseIO = new IntersectionObserver((entries) => {
+    entries.forEach((e) => e.target.classList.toggle("is-offscreen", !e.isIntersecting));
+  }, { rootMargin: "100px 0px" });
 
   /* ---------- Word tunnel ---------- */
   const tunnel = $(".tunnel");
@@ -205,7 +159,6 @@
     const steps = $$("#tunnel-steps > li");
     const count = $("#tunnel-count");
     const bar = $("#tunnel-bar");
-    const ptr = pointerOver($(".tunnel__stage"));
     let current = -1;
     let eased = null; // scroll progress, eased so the scene glides after the scroll
 
@@ -222,8 +175,6 @@
       }
       bar.style.setProperty("--p", p.toFixed(3));
 
-      ptr.ease();
-      tWorld.style.transform = `rotateY(${(ptr.x * 14).toFixed(2)}deg) rotateX(${(-ptr.y * 10).toFixed(2)}deg)`;
       const cam = p * 7200 + now * 0.06;
       items.forEach((it) => {
         const z = ((it.z + cam) % DEPTH) - DEPTH + NEAR;
@@ -238,37 +189,41 @@
     });
   }
 
-  /* ---------- Always on: role cards drift in over the moving floor ---------- */
+  /* ---------- Always on: role cards light up along the horizon ----------
+     Pure CSS loops (transform and opacity only). Here each card just gets a spot,
+     a depth (nearer cards sit lower and larger) and a start time. */
   const fStage = $(".field__stage");
   const fWorld = $("#field-world");
   if (fStage && fWorld) {
     const R = seeded(5);
-    const DEPTH = 3600;
-    const NEAR = 360;
     const cardEls = $$(".field__card", fWorld);
-    const cards = cardEls.map((el, i) => {
-      const side = i % 2 ? 1 : -1;
-      return { el, x: side * (180 + R() * 820), z: (i / cardEls.length) * DEPTH + R() * 200, tilt: (R() * 2 - 1) * 14 };
+    const n = cardEls.length;
+    cardEls.forEach((el, i) => {
+      // spread evenly across the width with a little jitter
+      const lane = (i + 0.5) / n;
+      const left = 6 + lane * 88 + (R() * 2 - 1) * 3;
+      const depth = R(); // 0 far, 1 near
+      el.style.setProperty("--left", `${left.toFixed(1)}%`);
+      el.style.setProperty("--y", `${Math.round(18 + depth * 150)}px`);
+      el.style.setProperty("--s", (0.32 + depth * 0.5).toFixed(2));
+      el.style.zIndex = Math.round(depth * 10);
+      el.style.animationDelay = `${(-((i * 7) % n) / n * 12).toFixed(2)}s`;
     });
-    const ptr = pointerOver(fStage);
-    addScene(fStage, (now) => {
-      ptr.ease();
-      fStage.style.setProperty("--mx", ptr.x.toFixed(3));
-      const travel = now * 0.11;
-      cards.forEach((c) => {
-        const z = ((c.z + travel) % DEPTH) - DEPTH + NEAR;
-        const fadeIn = clamp((z + DEPTH - NEAR) / 900);
-        const fadeOut = clamp((NEAR - z) / 260);
-        c.el.style.opacity = (fadeIn * fadeOut).toFixed(3);
-        c.el.style.transform = `translate3d(${c.x.toFixed(0)}px, 150px, ${z.toFixed(1)}px) translate(-50%, -100%) rotateY(${c.tilt.toFixed(1)}deg)`;
-      });
-    });
+    const floor = $(".field__floor", fStage);
+    const sizeFloor = () => floor && floor.style.setProperty("--floor-h", `${floor.clientHeight}px`);
+    sizeFloor();
+    window.addEventListener("resize", sizeFloor);
+    reveal(fStage);
+    pauseIO.observe(fStage);
   }
+  const cta = $(".cta");
+  if (cta) pauseIO.observe(cta);
 
   /* ---------- Industries: two orbits around the heading ----------
      Tags alternate between an outer and an inner ellipse that turn in opposite
-     directions. The orbits tip open as the section scrolls in and lean with the
-     pointer. On first reveal they open out from the middle and spin into place. */
+     directions. Sizes are measured on resize only, each frame just writes
+     transform and opacity, and stacking only changes when a tag crosses
+     between the front and back half. */
   const indSec = $(".industries");
   const ring = $(".industries__list");
   if (indSec && ring) {
@@ -282,53 +237,60 @@
       o.path = document.createElement("div");
       o.path.className = `industries__orbit${k ? " industries__orbit--inner" : ""}`;
       o.path.setAttribute("aria-hidden", "true");
+      o.cos = Math.cos(o.tilt);
+      o.sin = Math.sin(o.tilt);
+      o.items.forEach((li) => { li.front = null; });
       indSec.insertBefore(o.path, ring);
     });
     let angle = 0;
     let intro = 0;
     let slow = false;
+    let rx0 = 0;
+    let ry0 = 0;
+    let narrow = false;
     ring.addEventListener("pointerover", () => { slow = true; });
     ring.addEventListener("pointerout", () => { slow = false; });
-    const ptr = pointerOver(indSec);
+
+    const measure = () => {
+      const w = indSec.clientWidth;
+      const h = indSec.clientHeight;
+      narrow = w < 700;
+      rx0 = narrow ? w * 0.36 : Math.min(720, w * 0.42);
+      ry0 = Math.min(h * 0.34, rx0 * 0.62) * 0.85;
+      orbits.forEach((o) => {
+        o.path.style.width = `${Math.round(rx0 * o.size * 2)}px`;
+        o.path.style.height = `${Math.round(ry0 * o.size * 2)}px`;
+        o.path.style.transform = `translate(-50%, -50%) rotate(${o.tilt}rad)`;
+      });
+    };
+    measure();
+    window.addEventListener("resize", measure);
     reveal(indSec);
 
     const place = (dt) => {
-      if (indSec.classList.contains("is-in")) intro = Math.min(1, intro + dt / 1800);
+      if (intro < 1 && indSec.classList.contains("is-in")) intro = Math.min(1, intro + dt / 1200);
       const e = 1 - Math.pow(1 - intro, 3);
-      angle += dt * (slow ? 0.00005 : 0.00022) + velocity * 0.0016;
-      ptr.ease();
-      const w = indSec.clientWidth;
-      const h = indSec.clientHeight;
-      const narrow = w < 700;
-      const p = progress(indSec); // 0.5 when the section is centred on screen
-      const open = clamp(0.35 + p * 0.9);
-      const lean = ptr.x * 0.16; // radians the orbits rotate with the pointer
-      const baseRx = (narrow ? w * 0.36 : Math.min(720, w * 0.42)) * (0.25 + 0.75 * e);
-      const baseRy = Math.min(h * 0.34, baseRx * 0.62) * open * (0.25 + 0.75 * e);
-
+      angle += dt * (slow ? 0.00003 : 0.00016);
+      const grow = 0.9 + 0.1 * e; // the orbits open out a touch as they fade in
+      const base = narrow ? 0.78 : 1;
       orbits.forEach((o) => {
-        const rx = baseRx * o.size;
-        const ry = baseRy * o.size;
-        const rot = lean + o.tilt + ptr.y * -0.06;
-        o.path.style.width = `${(rx * 2).toFixed(0)}px`;
-        o.path.style.height = `${(ry * 2).toFixed(0)}px`;
-        o.path.style.transform = `translate(-50%, -50%) rotate(${rot.toFixed(3)}rad)`;
+        const rx = rx0 * o.size * grow;
+        const ry = ry0 * o.size * grow;
         const step = (Math.PI * 2) / o.items.length;
-        const spin = (angle + (1 - e) * 2.4) * o.dir;
-        const cosR = Math.cos(rot);
-        const sinR = Math.sin(rot);
+        const spin = angle * o.dir;
         o.items.forEach((li, i) => {
           const t = i * step - spin;
           const depth = (Math.cos(t) + 1) / 2; // 1 at the front, 0 at the back
           const ex = Math.sin(t) * rx;
           const ey = Math.cos(t) * ry;
-          const x = ex * cosR - ey * sinR;
-          const y = ex * sinR + ey * cosR;
-          const scale = (0.66 + depth * 0.46) * (narrow ? 0.78 : 1);
-          li.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(3)})`;
+          const x = ex * o.cos - ey * o.sin;
+          const y = ex * o.sin + ey * o.cos;
+          const scale = (0.66 + depth * 0.46) * base;
+          li.style.transform = `translate3d(calc(-50% + ${x.toFixed(1)}px), calc(-50% + ${y.toFixed(1)}px), 0) scale(${scale.toFixed(3)})`;
           li.style.opacity = ((0.16 + depth * 0.84) * e).toFixed(3);
           // the front half passes in front of the heading, the back half behind it
-          li.style.zIndex = depth > 0.5 ? 60 + Math.round(depth * 40) : Math.round(depth * 40);
+          const front = depth > 0.5;
+          if (front !== li.front) { li.front = front; li.style.zIndex = front ? 60 : 1; }
         });
       });
     };
