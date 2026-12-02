@@ -136,7 +136,7 @@
       </button>
       <div class="menu split__menu" id="split-menu" role="menu" hidden>
         ${set.menu.map((m) => m.intent === "view" || m.intent === "preview"
-          ? `<a role="menuitem" href="job.html?id=${encodeURIComponent(job.id)}${m.intent === "preview" ? "&preview=1" : ""}" target="_blank" rel="noopener"><svg viewBox="0 0 20 20">${ICONS[m.intent]}</svg>${m.label}</a>`
+          ? `<a role="menuitem" href="job.html?id=${encodeURIComponent(job.id)}&preview=1" target="_blank" rel="noopener"><svg viewBox="0 0 20 20">${ICONS[m.intent]}</svg>${m.label}</a>`
           : `<button role="menuitem" type="button" data-intent="${m.intent}"><svg viewBox="0 0 20 20">${ICONS[m.intent]}</svg>${m.label}</button>`).join("")}
       </div>
     </div>`;

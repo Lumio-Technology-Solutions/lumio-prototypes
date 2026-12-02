@@ -4,7 +4,7 @@
    refresh. Open jobs saved here also show on jobs.html in the same browser.
    ========================================================================== */
 (() => {
-  const KEYS = { session: "gss-admin-session", jobs: "gss-admin-jobs", team: "gss-admin-team", config: "gss-admin-config" };
+  const KEYS = { session: "gss-admin-session", jobs: "gss-admin-jobs", team: "gss-admin-team", config: "gss-admin-config", applicants: "gss-admin-applicants" };
   const store = {
     get(key) { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { return null; } },
     set(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* private mode: keep in memory */ } },
@@ -26,6 +26,55 @@
   const lines = (s) => s.split("\n").map((l) => l.replace(/^[\s•*-]+/, "").trim()).filter(Boolean);
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+  /* ---------- Pagination, shared by the jobs and applicants lists ----------
+     Shows the first and last page, the pages around the current one, and
+     "…" for the gaps, so it never gets wider than 7 slots. */
+  const pageNums = (cur, last) => {
+    if (last <= 7) return Array.from({ length: last }, (_, i) => i + 1);
+    const lo = cur <= 4 ? 2 : cur >= last - 3 ? last - 4 : cur - 1;
+    const hi = cur <= 4 ? 5 : cur >= last - 3 ? last - 1 : cur + 1;
+    const mid = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+    return [1, lo > 2 ? "gap" : null, ...mid, hi < last - 1 ? "gap" : null, last].filter(Boolean);
+  };
+  const ARROW = { prev: '<svg viewBox="0 0 16 16"><path d="m10 4-4 4 4 4"/></svg>', next: '<svg viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg>' };
+  const pagerHtml = (total, page, size, noun) => {
+    if (total <= size) return "";
+    const last = Math.ceil(total / size);
+    const from = (page - 1) * size + 1;
+    const to = Math.min(page * size, total);
+    return `
+      <nav class="pager" aria-label="${noun} pages">
+        <span class="pager__range">${from}–${to} of ${total}</span>
+        <div class="pager__pages">
+          <button type="button" class="pager__step" data-act="page" data-page="${page - 1}" aria-label="Previous page" ${page === 1 ? "disabled" : ""}>${ARROW.prev}</button>
+          <span class="pager__nums">${pageNums(page, last).map((n) => n === "gap"
+            ? '<span class="pager__gap" aria-hidden="true">…</span>'
+            : `<button type="button" class="pager__num num" data-act="page" data-page="${n}" ${n === page ? 'aria-current="page"' : ""} aria-label="Page ${n}">${n}</button>`).join("")}</span>
+          <span class="pager__compact">Page ${page} of ${last}</span>
+          <button type="button" class="pager__step" data-act="page" data-page="${page + 1}" aria-label="Next page" ${page === last ? "disabled" : ""}>${ARROW.next}</button>
+        </div>
+      </nav>`;
+  };
+  // Keeps a list's page, going back to page 1 whenever what's being listed changes
+  const makePager = (size) => {
+    let page = 1; let key = "";
+    return {
+      size,
+      slice(items, k) {
+        if (k !== key) { key = k; page = 1; }
+        page = Math.min(page, Math.max(1, Math.ceil(items.length / size)));
+        return items.slice((page - 1) * size, page * size);
+      },
+      get page() { return page; },
+      go(n) { page = n; },
+    };
+  };
+  const afterPageChange = (list) => {
+    if (list.getBoundingClientRect().top < 72) window.scrollTo({ top: window.scrollY + list.getBoundingClientRect().top - 96, behavior: "smooth" });
+    const cur = list.querySelector('.pager [aria-current="page"]');
+    if (cur) cur.focus({ preventScroll: true });
+  };
+
   const ICON = {
     dots: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>',
     edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4"/></svg>',
@@ -36,6 +85,8 @@
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
     mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
     check: '<svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6"/></svg>',
+    download: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg>',
+    people: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/><circle cx="12" cy="12.5" r="2"/><path d="M8.5 18a3.5 3.5 0 0 1 7 0"/></svg>',
     briefcase: '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 12.5h18"/></svg>',
   };
 
@@ -47,16 +98,33 @@
     { id: "recruiter", name: "Recruiter", desc: "Posts and edits jobs, reviews applicants." },
     { id: "viewer", name: "Viewer", desc: "Can see jobs and applicants, but not change them." },
   ];
-  const PERMS = [
-    { label: "See jobs and applicants", roles: ["owner", "admin", "recruiter", "viewer"] },
-    { label: "Post and edit jobs", roles: ["owner", "admin", "recruiter"] },
-    { label: "Publish and close jobs", roles: ["owner", "admin", "recruiter"] },
-    { label: "Delete jobs", roles: ["owner", "admin"] },
-    { label: "Invite people", roles: ["owner", "admin"] },
-    { label: "Change roles", roles: ["owner", "admin"] },
-    { label: "Change settings", roles: ["owner", "admin"] },
-  ];
   const roleName = (id) => (ROLES.find((r) => r.id === id) || {}).name || id;
+
+  // Past roles, mostly closed, so the jobs list has some history (and pages)
+  const PAST_JOBS = [
+    ["Accounts payable officer", "Finance and accounting", "Australian business hours", "2026-08-04", "closed", 37],
+    ["Bookkeeper, part-time", "Finance and accounting", "Australian business hours", "2026-06-22", "closed", 24],
+    ["Financial analyst", "Finance and accounting", "UK business hours", "2026-05-11", "closed", 31],
+    ["Customer support specialist", "Customer and sales support", "US Eastern hours", "2026-09-02", "closed", 58],
+    ["Live chat agent", "Customer and sales support", "Australian business hours", "2026-07-15", "closed", 44],
+    ["Inside sales representative", "Customer and sales support", "US Pacific hours", "2026-04-28", "closed", 29],
+    ["Executive assistant", "Operations and admin", "Australian business hours", "2026-08-19", "closed", 52],
+    ["Data entry specialist", "Operations and admin", "Flexible hours", "2026-03-30", "closed", 71],
+    ["Project coordinator", "Operations and admin", "UK business hours", "2026-06-03", "closed", 19],
+    ["Social media manager", "Digital marketing", "Australian business hours", "2026-07-07", "closed", 46],
+    ["Content writer", "Digital marketing", "Flexible hours", "2026-05-26", "closed", 38],
+    ["WordPress developer", "IT and development", "Australian business hours", "2026-08-11", "closed", 22],
+    ["QA tester", "IT and development", "US Eastern hours", "2026-04-14", "closed", 17],
+    ["Shopify store assistant", "eCommerce and logistics", "Australian business hours", "2026-09-09", "closed", 33],
+    ["Graphic designer", "Digital marketing", "Australian business hours", "", "draft", 0],
+    ["IT helpdesk support", "IT and development", "US Eastern hours", "", "draft", 0],
+  ].map(([title, category, shift, posted, status, applicants]) => ({
+    id: `past-${slug(title)}`, title, category, location: "Remote, Philippines", type: title.includes("part-time") ? "Part-time" : "Full-time",
+    shift, posted: posted || today(), status, applicants,
+    summary: `Join a GSS client team as their ${title.toLowerCase()}.`,
+    responsibilities: ["Work as part of the client's own team", "Report to the client's manager each day"],
+    requirements: ["2+ years in a similar role", "Clear written and spoken English"],
+  }));
 
   const seedJobs = () => {
     const applicants = [18, 42, 11, 27, 9, 15];
@@ -76,7 +144,7 @@
         responsibilities: ["Plan and run keyword research", "Brief writers and track rankings"],
         requirements: ["3+ years of SEO experience", "Comfortable with Ahrefs and Search Console"],
       },
-    ]);
+    ], PAST_JOBS);
   };
 
   const seedTeam = () => [
@@ -88,6 +156,11 @@
   ];
 
   let jobs = store.get(KEYS.jobs) || seedJobs();
+  // Browsers that saved jobs before the past roles existed get them added once
+  if (!store.get("gss-admin-past-jobs")) {
+    PAST_JOBS.forEach((pj) => { if (!jobs.some((j) => j.id === pj.id)) jobs.push({ ...pj }); });
+    store.set("gss-admin-past-jobs", true);
+  }
   let team = store.get(KEYS.team) || seedTeam();
   // Make sure whoever signed in is on the team as an owner
   if (!team.some((p) => p.email === session.email)) {
@@ -154,18 +227,22 @@
   $("#me-btn").addEventListener("click", (e) => { e.stopPropagation(); toggleMenu($("#me-btn"), $("#me-menu")); });
   $("#sign-out").addEventListener("click", () => { store.del(KEYS.session); location.href = "admin-login.html"; });
   $("#reset-data").addEventListener("click", () => {
-    store.del(KEYS.jobs); store.del(KEYS.team); store.del(KEYS.config);
+    store.del(KEYS.jobs); store.del(KEYS.team); store.del(KEYS.config); store.del(KEYS.applicants); store.del(SEEDED); store.set("gss-admin-past-jobs", true);
+    if (A) A.clearFiles().catch(() => {});
     jobs = seedJobs(); team = seedTeam(); saveJobs(); saveTeam();
+    applicants = loadApplicants();
     config = window.GSS_loadConfig ? window.GSS_loadConfig() : config;
     closeMenu(); renderAll(); toast("Prototype data reset");
   });
 
   /* ---------- Views ---------- */
-  const views = { jobs: $("#view-jobs"), team: $("#view-team"), settings: $("#view-settings") };
-  const titles = { jobs: "Jobs | GSS admin", team: "Team and roles | GSS admin", settings: "System configuration | GSS admin" };
+  const views = { jobs: $("#view-jobs"), applicants: $("#view-applicants"), settings: $("#view-settings") };
+  const titles = { jobs: "Jobs | GSS admin", applicants: "Applicants | GSS admin", settings: "System configuration | GSS admin" };
   const route = () => {
+    closeMenu();
     const [top, sub] = location.hash.slice(1).split("/");
     const v = views[top] ? top : "jobs";
+    if (v === "applicants") { appJob = sub && jobs.some((j) => j.id === decodeURIComponent(sub) && j.status !== "draft") ? decodeURIComponent(sub) : ""; renderApplicants(); }
     if (v === "settings") { settingsItem = CONFIG_ITEMS.some((c) => c.id === sub) ? sub : CONFIG_ITEMS[0].id; renderSettings(); }
     Object.entries(views).forEach(([k, el]) => { el.hidden = k !== v; });
     document.querySelectorAll(".switch a").forEach((a) => {
@@ -220,12 +297,11 @@
         </p>
       </dl>
       <dl class="stat">
-        <dt>Team members</dt><dd class="num">${team.length}</dd>
+        <dt>Applicants</dt><dd class="num">${applicants.length}</dd>
         <div class="viz-faces" aria-hidden="true">
-          ${team.slice(0, 5).map((p) => `<span class="avatar" style="--av:${avColor(p.email)}">${esc(initials(p.name))}</span>`).join("")}
-          ${team.length > 5 ? `<span class="avatar viz-faces__more">+${team.length - 5}</span>` : ""}
+          ${newestApplicants().slice(0, 5).map((p) => `<span class="avatar" style="--av:${avColor(p.email)}">${esc(initials(`${p.first} ${p.last}`))}</span>`).join("")}
         </div>
-        <div class="viz-legend" aria-hidden="true"><span>${plural(team.filter((p) => p.status === "invited").length, "pending invite")}</span></div>
+        <div class="viz-legend" aria-hidden="true"><span>${applicants.filter((p) => daysAgo(p.at.slice(0, 10)) <= 7).length} in the last 7 days</span></div>
       </dl>`;
   };
 
@@ -241,7 +317,8 @@
   const jobRowMenu = (j) => {
     const items = [
       `<button type="button" data-act="edit">${ICON.edit}Edit job</button>`,
-      j.status === "open" ? `<a href="job.html?id=${encodeURIComponent(j.id)}" target="_blank" rel="noopener">${ICON.eye}View on careers page</a>` : "",
+      j.applicants ? `<a href="#applicants/${encodeURIComponent(j.id)}">${ICON.people}See applicants</a>` : "",
+      j.status === "open" ? `<a href="job.html?id=${encodeURIComponent(j.id)}&preview=1" target="_blank" rel="noopener">${ICON.eye}View on careers page</a>` : "",
       j.status !== "open" ? `<button type="button" data-act="publish">${ICON.send}${j.status === "closed" ? "Reopen job" : "Publish job"}</button>` : "",
       j.status === "open" ? `<button type="button" data-act="close">${ICON.pause}Close job</button>` : "",
       `<button type="button" data-act="duplicate">${ICON.copy}Duplicate</button>`,
@@ -277,6 +354,7 @@
     $("#flt-clear").disabled = !n;
   };
 
+  const jobPager = makePager(10);
   const renderJobs = () => {
     renderPulse(); renderTabs(); renderFilters();
     const q = jobQuery.trim().toLowerCase();
@@ -288,6 +366,7 @@
       .filter((j) => !q || `${j.title} ${j.category}`.toLowerCase().includes(q))
       .sort((a, b) => ({ draft: 0, open: 1, closed: 2 }[a.status] - { draft: 0, open: 1, closed: 2 }[b.status]) || b.posted.localeCompare(a.posted));
     const list = $("#admin-job-list");
+    const pageItems = jobPager.slice(shown, JSON.stringify([jobFilter, q, filters]));
 
     if (!shown.length) {
       const isSearch = Boolean(q);
@@ -312,7 +391,7 @@
       <div class="list__head" aria-hidden="true">
         <span>Job</span><span class="col-where">Location and hours</span><span>Status</span><span class="col-posted">Posted</span><span></span>
       </div>
-      ${shown.map((j) => `
+      ${pageItems.map((j) => `
         <div class="list__row${j._new ? " is-new" : ""}" data-id="${esc(j.id)}">
           <div class="cell-title">
             <button type="button" data-act="edit">${esc(j.title)}</button>
@@ -325,7 +404,8 @@
             <button class="icon-btn" type="button" data-act="menu" aria-haspopup="true" aria-expanded="false" aria-label="Actions for ${esc(j.title)}">${ICON.dots}</button>
             <div class="menu" hidden>${jobRowMenu(j)}</div>
           </div>
-        </div>`).join("")}`;
+        </div>`).join("")}
+      ${pagerHtml(shown.length, jobPager.page, jobPager.size, "Jobs")}`;
     jobs.forEach((j) => delete j._new);
   };
 
@@ -381,6 +461,7 @@
     if (!actEl) return;
     const act = actEl.dataset.act;
     if (act === "new") { openJob(null); return; }
+    if (act === "page") { jobPager.go(Number(actEl.dataset.page)); renderJobs(); afterPageChange($("#admin-job-list")); return; }
     if (act === "clear-search") { jobQuery = ""; $("#job-search").value = ""; clearFilters(); renderJobs(); $("#job-search").focus(); return; }
     const row = actEl.closest(".list__row");
     const j = row && jobs.find((x) => x.id === row.dataset.id);
@@ -407,112 +488,196 @@
   const openJob = (j) => { location.href = j ? `admin-job.html?id=${encodeURIComponent(j.id)}` : "admin-job.html"; };
 
   /* ==========================================================================
-     Team and roles
+     Applicants
+     Sample applicants are made up to match each job's applicant count, once.
+     Real ones come from the apply form on job.html (see js/cv-store.js).
      ========================================================================== */
-  const renderMatrix = () => {
-    $("#matrix").innerHTML = `
-      <thead><tr><th scope="col">Permission</th>${ROLES.map((r) => `<th scope="col">${r.name}</th>`).join("")}</tr></thead>
-      <tbody>${PERMS.map((p) => `
-        <tr><th scope="row">${p.label}</th>${ROLES.map((r) => p.roles.includes(r.id)
-          ? `<td><span class="yes" role="img" aria-label="${r.name} can">${ICON.check}</span></td>`
-          : `<td><span class="no" role="img" aria-label="${r.name} can't"></span></td>`).join("")}</tr>`).join("")}
-      </tbody>`;
+  const A = window.GSS_applicants;
+  const SEEDED = "gss-admin-applicants-seeded";
+  const FIRST = ["Maria", "Joshua", "Angela", "Paolo", "Kristine", "Mark", "Jasmine", "Carlo", "Bea", "Miguel", "Patricia", "Ramon", "Camille", "Jerome", "Andrea", "Rafael", "Nicole", "Gabriel", "Trisha", "Enzo", "Joanna", "Kevin", "Rhea", "Luis"];
+  const LAST = ["Santos", "Reyes", "Cruz", "Bautista", "Garcia", "Mendoza", "Torres", "Villanueva", "Ramos", "Aquino", "Castillo", "Navarro", "Flores", "Dela Cruz", "Fernandez", "Gonzales", "Lim", "Tan", "Ocampo", "Pascual"];
+  const MAILS = ["gmail.com", "gmail.com", "yahoo.com", "outlook.com"];
+  const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const hash = (str) => [...str].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7);
+
+  const sampleApplicants = (j, n) => {
+    const r = rng(hash(j.id));
+    const pick = (arr) => arr[Math.floor(r() * arr.length)];
+    const start = new Date(`${j.posted}T09:00:00`).getTime();
+    const span = Math.max(Date.now() - start, 86400000);
+    return Array.from({ length: n }, (_, i) => {
+      const first = pick(FIRST); const last = pick(LAST);
+      const doc = r() < 0.2;
+      return {
+        id: `s-${j.id}-${i}`, jobId: j.id, jobTitle: j.title, first, last, sample: true,
+        email: `${first}.${last}${r() < 0.5 ? Math.floor(r() * 90 + 10) : ""}@${pick(MAILS)}`.toLowerCase().replace(/\s+/g, ""),
+        at: new Date(start + r() * span).toISOString(),
+        file: { name: `${first}_${last.replace(/\s+/g, "")}_CV.${doc ? "docx" : "pdf"}`, size: Math.round(120000 + r() * 2300000), type: doc ? "docx" : "pdf" },
+      };
+    });
   };
 
-  const owners = () => team.filter((p) => p.role === "owner").length;
+  // Each posted job gets its sample applicants once. SEEDED remembers which jobs are done,
+  // so new jobs (like the past roles) get theirs without touching the others.
+  const loadApplicants = () => {
+    const list = (A && A.list()) || [];
+    const seededVal = store.get(SEEDED);
+    const seeded = new Set(Array.isArray(seededVal) ? seededVal : []);
+    let changed = false;
+    jobs.filter((j) => j.status !== "draft" && !seeded.has(j.id)).forEach((j) => {
+      seeded.add(j.id); changed = true;
+      if (list.some((p) => p.jobId === j.id && p.sample)) return;
+      // Jobs saved without a count get a made-up one, kept on the job so every page agrees
+      if (j.applicants == null) j.applicants = 6 + (Math.abs(hash(j.id)) % 30);
+      const need = (Number(j.applicants) || 0) - list.filter((p) => p.jobId === j.id).length;
+      if (need > 0) list.push(...sampleApplicants(j, need));
+    });
+    if (changed) { saveJobs(); store.set(SEEDED, [...seeded]); if (A) A.save(list); }
+    return list;
+  };
+  let applicants = loadApplicants();
+  const newestApplicants = () => applicants.slice().sort((a, b) => b.at.localeCompare(a.at));
 
-  const renderTeam = () => {
-    const list = $("#team-list");
-    const self = me();
-    list.innerHTML = `
-      <div class="list__head" aria-hidden="true"><span>Person</span><span>Role</span><span>Status</span><span>Last active</span><span></span></div>
-      ${team.map((p) => {
-        const isMe = p.email === session.email;
-        const lockOwner = p.role === "owner" && owners() === 1;
-        return `
-        <div class="list__row${p._new ? " is-new" : ""}" data-id="${esc(p.id)}">
-          <div class="cell-person">
-            <span class="avatar avatar--lg" style="--av:${avColor(p.email)}" aria-hidden="true">${esc(initials(p.name))}</span>
-            <div class="cell-title"><strong>${esc(p.name)}${isMe ? ' <span style="font-weight:500;color:var(--slate)">(you)</span>' : ""}</strong><span>${esc(p.email)}</span></div>
-          </div>
-          <div>
-            <label class="sr-only" for="role-${esc(p.id)}">Role for ${esc(p.name)}</label>
-            <select class="select role-select" id="role-${esc(p.id)}" data-act="role" ${isMe || lockOwner ? "disabled" : ""}
-              ${isMe ? 'title="You can\'t change your own role"' : lockOwner ? 'title="There needs to be at least one owner"' : ""}>
-              ${ROLES.map((r) => `<option value="${r.id}" ${r.id === p.role ? "selected" : ""}>${r.name}</option>`).join("")}
-            </select>
-          </div>
-          <div><span class="status status--${p.status}">${p.status === "active" ? "Active" : "Invited"}</span></div>
-          <div class="cell-muted">${esc(p.seen)}</div>
-          <div class="row-menu">
-            ${isMe ? "" : `
-            <button class="icon-btn" type="button" data-act="menu" aria-haspopup="true" aria-expanded="false" aria-label="Actions for ${esc(p.name)}">${ICON.dots}</button>
-            <div class="menu" hidden>
-              ${p.status === "invited" ? `<button type="button" data-act="resend">${ICON.mail}Resend invite</button>` : ""}
-              <button type="button" data-act="remove" style="color:var(--red)" ${lockOwner ? "disabled" : ""}>${ICON.trash}Remove from team</button>
-            </div>`}
-          </div>
+  const appPager = makePager(25);
+  let appJob = "";
+  let appQuery = "";
+  // Applied date filter: from and to, either can be left empty
+  const appDate = { from: "", to: "" };
+  const localDay = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const matchesApplied = (p) => {
+    const day = localDay(p.at);
+    return (!appDate.from || day >= appDate.from) && (!appDate.to || day <= appDate.to);
+  };
+  const appFilterCount = () => (appDate.from || appDate.to ? 1 : 0);
+  const renderAppFilters = () => {
+    $("#app-from").value = appDate.from; $("#app-to").value = appDate.to;
+    const max = localDay(new Date().toISOString());
+    $("#app-from").max = appDate.to || max; $("#app-to").max = max; $("#app-to").min = appDate.from;
+    const n = appFilterCount();
+    const count = $("#app-filter-count");
+    count.hidden = !n; count.textContent = n;
+    $("#app-filter-btn").classList.toggle("is-active", n > 0);
+    $("#app-filter-btn").setAttribute("aria-label", n ? `Filters, ${n} on` : "Filters");
+    $("#app-flt-clear").disabled = !n;
+  };
+  const fmtSize = (b) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
+  const extOf = (name) => (name.split(".").pop() || "").toUpperCase();
+  const jobTitleOf = (p) => (jobs.find((j) => j.id === p.jobId) || {}).title || p.jobTitle;
+
+  // The job picker lists every job that's been posted (open or closed), as on the Jobs page
+  const renderApplicantJobs = () => {
+    const counts = {};
+    applicants.forEach((p) => { counts[p.jobId] = (counts[p.jobId] || 0) + 1; });
+    const posted = jobs.filter((j) => j.status !== "draft").sort((a, b) => a.title.localeCompare(b.title));
+    const group = (label, list) => list.length ? `<optgroup label="${label}">${list.map((j) =>
+      `<option value="${esc(j.id)}">${esc(j.title)} (${counts[j.id] || 0})</option>`).join("")}</optgroup>` : "";
+    $("#app-job").innerHTML = `<option value="">All jobs (${applicants.length})</option>` +
+      group("Open", posted.filter((j) => j.status === "open")) + group("Closed", posted.filter((j) => j.status === "closed"));
+    $("#app-job").value = posted.some((j) => j.id === appJob) ? appJob : "";
+    if (!$("#app-job").value) appJob = "";
+  };
+
+  const renderApplicants = () => {
+    renderApplicantJobs(); renderAppFilters();
+    const q = appQuery.trim().toLowerCase();
+    const shown = newestApplicants()
+      .filter((p) => !appJob || p.jobId === appJob)
+      .filter(matchesApplied)
+      .filter((p) => !q || `${p.first} ${p.last} ${p.email}`.toLowerCase().includes(q));
+    const list = $("#applicant-list");
+
+    if (!shown.length) {
+      const filtered = appFilterCount() > 0;
+      const what = q && filtered ? "your search and filters" : q ? "your search" : "these filters";
+      list.innerHTML = q || filtered ? `
+        <div class="empty">
+          ${ICON.people}
+          <h3>No applicants match ${what}</h3>
+          <p>Try ${q ? "a different name or email" : "a different date"}, or clear ${q && filtered ? "them" : q ? "the search" : "the filters"}.</p>
+          <button class="btn btn--line" type="button" data-act="clear-app-search">Clear ${q && filtered ? "search and filters" : q ? "search" : "filters"}</button>
+        </div>` : `
+        <div class="empty">
+          ${ICON.people}
+          <h3>No applicants yet</h3>
+          <p>When someone applies for a job on your careers page, they'll show here with their CV.</p>
         </div>`;
-      }).join("")}`;
-    team.forEach((p) => delete p._new);
-    if (!["owner", "admin"].includes(self.role)) $("#invite-btn").hidden = true;
+      return;
+    }
+
+    const page = appPager.slice(shown, JSON.stringify([appJob, q, appDate]));
+    list.innerHTML = `
+      <div class="list__head" aria-hidden="true">
+        <span>Job</span><span>Name</span><span class="col-email">Email</span><span class="col-applied">Applied</span><span>CV</span>
+      </div>
+      ${page.map((p) => `
+        <div class="list__row" data-id="${esc(p.id)}">
+          <div class="cell-muted cell-job" title="${esc(jobTitleOf(p))}">${esc(jobTitleOf(p))}</div>
+          <div class="cell-person">
+            <span class="avatar" style="--av:${avColor(p.email)}" aria-hidden="true">${esc(initials(`${p.first} ${p.last}`))}</span>
+            <strong class="cell-name">${esc(p.first)} ${esc(p.last)}</strong>
+          </div>
+          <div class="cell-muted col-email"><a href="mailto:${esc(p.email)}">${esc(p.email)}</a></div>
+          <div class="cell-muted col-applied">${fmtDate(p.at.slice(0, 10))}</div>
+          <div>
+            <button class="cv-file" type="button" data-act="cv" title="${esc(p.file.name)}, ${fmtSize(p.file.size)}" aria-label="Download ${esc(p.first)} ${esc(p.last)}'s CV, ${esc(p.file.name)}, ${fmtSize(p.file.size)}">
+              <span class="cv-file__name" aria-hidden="true"><span class="cv-file__stem">${esc(p.file.name.replace(/\.[^.]+$/, ""))}</span><span class="cv-file__ext">.${esc(extOf(p.file.name).toLowerCase())}</span></span>
+              <span class="cv-file__dl" aria-hidden="true">${ICON.download}</span>
+            </button>
+          </div>
+        </div>`).join("")}
+      ${pagerHtml(shown.length, appPager.page, appPager.size, "Applicants")}`;
   };
 
-  $("#team-list").addEventListener("change", (e) => {
-    if (e.target.dataset.act !== "role") return;
-    const row = e.target.closest(".list__row");
-    const p = team.find((x) => x.id === row.dataset.id);
-    const prev = p.role;
-    p.role = e.target.value;
-    saveTeam(); renderTeam();
-    toast(`${p.name.split(" ")[0]} is now ${/^[aeiou]/i.test(roleName(p.role)) ? "an" : "a"} ${roleName(p.role).toLowerCase()}`, () => { p.role = prev; saveTeam(); renderTeam(); });
-  });
+  const downloadCv = async (p) => {
+    let blob = null;
+    if (!p.sample && A) { try { blob = await A.getFile(p.id); } catch (e) { blob = null; } }
+    if (!blob) {
+      if (!p.sample) { toast("This CV isn't saved in this browser"); return; }
+      blob = A.placeholderPdf([`${p.first} ${p.last}`, p.email, `Applied for ${jobTitleOf(p)}`, "Sample CV for the GSS prototype"]);
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = p.sample ? p.file.name.replace(/\.docx$/, ".pdf") : p.file.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
-  $("#team-list").addEventListener("click", (e) => {
+  $("#app-job").addEventListener("change", (e) => {
+    appJob = e.target.value;
+    history.replaceState(null, "", appJob ? `#applicants/${encodeURIComponent(appJob)}` : "#applicants");
+    renderApplicants();
+  });
+  const appFilterBtn = $("#app-filter-btn");
+  const appFilterPanel = $("#app-filters");
+  appFilterBtn.addEventListener("click", () => {
+    const open = appFilterPanel.hidden;
+    appFilterPanel.hidden = !open;
+    appFilterBtn.setAttribute("aria-expanded", String(open));
+    if (open) $("#app-from").focus();
+  });
+  appFilterPanel.addEventListener("change", (e) => {
+    if (e.target.id === "app-from") appDate.from = e.target.value;
+    if (e.target.id === "app-to") appDate.to = e.target.value;
+    renderApplicants();
+  });
+  $("#app-flt-clear").addEventListener("click", () => {
+    Object.assign(appDate, { from: "", to: "" }); renderApplicants(); $("#app-from").focus();
+  });
+  $("#app-search").addEventListener("input", (e) => { appQuery = e.target.value; renderApplicants(); });
+  $("#applicant-list").addEventListener("click", (e) => {
     const actEl = e.target.closest("[data-act]");
-    if (!actEl || actEl.dataset.act === "role") return;
-    const row = actEl.closest(".list__row");
-    const p = team.find((x) => x.id === row.dataset.id);
-    if (actEl.dataset.act === "menu") { e.stopPropagation(); toggleMenu(actEl, actEl.nextElementSibling); return; }
-    closeMenu();
-    if (actEl.dataset.act === "resend") { p.seen = "Invite sent just now"; saveTeam(); renderTeam(); toast(`Invite sent again to ${p.email}`); }
-    if (actEl.dataset.act === "remove") {
-      const idx = team.indexOf(p);
-      team.splice(idx, 1); saveTeam(); renderTeam(); renderPulse();
-      toast(`${p.name} removed from the team`, () => { team.splice(idx, 0, p); saveTeam(); renderTeam(); renderPulse(); });
+    if (!actEl) return;
+    if (actEl.dataset.act === "clear-app-search") { appQuery = ""; $("#app-search").value = ""; Object.assign(appDate, { from: "", to: "" }); renderApplicants(); $("#app-search").focus(); return; }
+    if (actEl.dataset.act === "page") { appPager.go(Number(actEl.dataset.page)); renderApplicants(); afterPageChange($("#applicant-list")); return; }
+    if (actEl.dataset.act === "cv") {
+      const p = applicants.find((x) => x.id === actEl.closest(".list__row").dataset.id);
+      if (p) downloadCv(p);
     }
   });
 
-  /* ---------- Invite modal ---------- */
-  const modal = $("#invite-modal");
-  const iform = $("#invite-form");
-  $("#invite-roles").innerHTML = ROLES.filter((r) => r.id !== "owner").map((r, i) => `
-    <label><input type="radio" name="role" value="${r.id}" ${i === 1 ? "checked" : ""}><strong>${r.name}</strong><span>${r.desc}</span></label>`).join("");
-
-  $("#invite-btn").addEventListener("click", () => {
-    iform.reset();
-    [iform.name, iform.email].forEach((el) => setFieldError(el, ""));
-    modal.showModal(); iform.name.focus();
-  });
-  [iform.name, iform.email].forEach((el) => el.addEventListener("input", () => setFieldError(el, "")));
-
-  iform.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const name = iform.name.value.trim();
-    const email = iform.email.value.trim().toLowerCase();
-    let ok = true;
-    if (!name) { setFieldError(iform.name, "Add their name."); ok = false; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setFieldError(iform.email, "Enter an email like name@company.com."); ok = false; }
-    else if (team.some((p) => p.email === email)) { setFieldError(iform.email, "This person is already on your team."); ok = false; }
-    if (!ok) { iform.querySelector('[aria-invalid="true"]').focus(); return; }
-    const role = iform.querySelector('input[name="role"]:checked').value;
-    team.push({ id: `u${Date.now()}`, name, email, role, status: "invited", seen: "Invite sent just now", _new: true });
-    saveTeam(); modal.close(); renderTeam(); renderPulse();
-    toast(`Invite sent to ${email}`);
-  });
-
   /* ---------- Dialog closing ---------- */
-  [modal, $("#config-modal"), $("#config-delete-modal")].forEach((d) => {
+  [$("#config-modal"), $("#config-delete-modal")].forEach((d) => {
     d.addEventListener("click", (e) => {
       if (e.target === d || e.target.closest("[data-close]")) d.close();
     });
@@ -705,7 +870,7 @@
   });
 
   /* ---------- Go ---------- */
-  const renderAll = () => { renderMe(); renderJobs(); renderMatrix(); renderTeam(); renderSettings(); };
+  const renderAll = () => { renderMe(); renderJobs(); renderApplicants(); renderSettings(); };
   renderAll();
   route();
 

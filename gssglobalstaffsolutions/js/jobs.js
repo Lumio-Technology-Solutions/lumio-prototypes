@@ -334,6 +334,9 @@
     }
 
     document.title = `${job.title} | GSS Global Staff Solutions`;
+    const SEED_APPLICANTS = [18, 42, 11, 27, 9, 15];
+    const seedIdx = SEED_JOBS.findIndex((j) => j.id === job.id);
+    const applicants = Number(job.applicants != null ? job.applicants : seedIdx >= 0 ? SEED_APPLICANTS[seedIdx % SEED_APPLICANTS.length] : 0) || 0;
     const items = (arr) => arr.map((x) => `<li>${escape(x)}</li>`).join("");
 
     const previewNote = preview && job.status !== "open"
@@ -360,11 +363,12 @@
             <div><dt>Type</dt><dd>${escape(job.type)}</dd></div>
             <div><dt>Posted</dt><dd>${fmtDate(job.posted)}</dd></div>
           </dl>
-          <a class="btn btn--gold job-card__apply" href="${applyHref(job)}">
+          <a class="btn btn--gold job-card__apply" href="${applyHref(job)}" data-apply data-job-id="${escape(job.id)}" data-job-title="${escape(job.title)}">
             Apply for this job
             <span class="btn__chip" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 12 12 4M6 4h6v6"/></svg></span>
           </a>
-          <p class="job-card__note">Send your CV to <a href="${applyHref(job)}">${APPLY_EMAIL}</a>. We reply to every application.</p>
+          ${applicants > 0 ? `<p class="job-card__applicants" id="job-applicants" data-count="${applicants}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="5.5" r="2.25"/><path d="M2 13c0-2.2 1.8-3.75 4-3.75S10 10.8 10 13M10.5 3.4a2.25 2.25 0 0 1 0 4.2M12 9.6c1.2.5 2 1.7 2 3.4"/></svg><span><strong>${applicants}</strong> ${applicants === 1 ? "person has" : "people have"} applied</span></p>` : ""}
+          <p class="job-card__note">Prefer email? Send your CV to <a href="${applyHref(job)}">${APPLY_EMAIL}</a>. We reply to every application.</p>
         </aside>
       </div>`;
   }
