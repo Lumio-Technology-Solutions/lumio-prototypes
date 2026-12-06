@@ -68,13 +68,14 @@
 
   // Dropdowns come from Settings. A job's current value stays available even if
   // it was later removed from Settings, so editing never changes it silently.
-  const config = window.GSS_loadConfig ? window.GSS_loadConfig() : { categories: [], workTypes: [] };
+  const config = window.GSS_loadConfig ? window.GSS_loadConfig() : { categories: [], workTypes: [], locations: [] };
   const fillSelect = (name, values, current) => {
     const list = current && !values.includes(current) ? [...values, current] : values;
     f(name).innerHTML = list.map((v) => `<option>${esc(v)}</option>`).join("");
   };
   fillSelect("category", config.categories, job && job.category);
   fillSelect("type", config.workTypes, job && job.type);
+  fillSelect("location", config.locations, job && job.location);
 
   const editor = $("#f-desc");
   try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (e) { /* ignore */ }
@@ -97,8 +98,6 @@
     f("location").value = job.location;
     f("shift").value = job.shift;
     editor.innerHTML = descriptionOf(job);
-  } else {
-    f("location").value = "Remote, Philippines";
   }
 
   /* ---------- Actions: Cancel + a split button ----------
@@ -412,7 +411,7 @@
       title, status,
       description: descriptionHTML(),
       category: f("category").value, type: f("type").value,
-      location: f("location").value.trim() || "Remote, Philippines",
+      location: f("location").value,
       shift: f("shift").value.trim() || "Flexible hours",
     };
 

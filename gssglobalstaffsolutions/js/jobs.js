@@ -20,7 +20,7 @@
       id: "senior-bookkeeper",
       title: "Senior bookkeeper",
       category: "Finance and accounting",
-      location: "Remote, Philippines",
+      location: "Philippines",
       type: "Full-time",
       shift: "Australian business hours",
       posted: "2026-11-14",
@@ -43,7 +43,7 @@
       id: "customer-support-specialist",
       title: "Customer support specialist",
       category: "Customer and sales support",
-      location: "Remote, Philippines",
+      location: "Philippines",
       type: "Full-time",
       shift: "US Eastern hours",
       posted: "2026-11-12",
@@ -66,7 +66,7 @@
       id: "executive-assistant",
       title: "Executive assistant",
       category: "Operations and admin",
-      location: "Manila, hybrid",
+      location: "Manila",
       type: "Full-time",
       shift: "US Pacific hours",
       posted: "2026-11-10",
@@ -89,7 +89,7 @@
       id: "full-stack-developer",
       title: "Full-stack developer",
       category: "IT and development",
-      location: "Remote, Philippines",
+      location: "Philippines",
       type: "Full-time",
       shift: "UK business hours",
       posted: "2026-11-06",
@@ -112,7 +112,7 @@
       id: "social-media-designer",
       title: "Social media designer",
       category: "Digital marketing",
-      location: "Remote, Philippines",
+      location: "Philippines",
       type: "Full-time",
       shift: "Australian business hours",
       posted: "2026-11-03",
@@ -135,7 +135,7 @@
       id: "ecommerce-listing-specialist",
       title: "eCommerce listing specialist",
       category: "eCommerce and logistics",
-      location: "Remote, Philippines",
+      location: "Philippines",
       type: "Full-time",
       shift: "US Central hours",
       posted: "2026-10-29",
@@ -164,6 +164,7 @@
   const DEFAULT_CONFIG = {
     categories: ["Finance and accounting", "Customer and sales support", "Operations and admin", "Digital marketing", "IT and development", "eCommerce and logistics"],
     workTypes: ["Full-time", "Part-time", "Contract"],
+    locations: ["Philippines", "Manila"],
   };
   window.GSS_DEFAULT_CONFIG = DEFAULT_CONFIG;
   window.GSS_loadConfig = () => {
@@ -172,6 +173,7 @@
     return {
       categories: c && Array.isArray(c.categories) ? c.categories : DEFAULT_CONFIG.categories.slice(),
       workTypes: c && Array.isArray(c.workTypes) ? c.workTypes : DEFAULT_CONFIG.workTypes.slice(),
+      locations: c && Array.isArray(c.locations) ? c.locations : DEFAULT_CONFIG.locations.slice(),
     };
   };
   let saved = null;

@@ -119,7 +119,7 @@
     ["Graphic designer", "Digital marketing", "Australian business hours", "", "draft", 0],
     ["IT helpdesk support", "IT and development", "US Eastern hours", "", "draft", 0],
   ].map(([title, category, shift, posted, status, applicants]) => ({
-    id: `past-${slug(title)}`, title, category, location: "Remote, Philippines", type: title.includes("part-time") ? "Part-time" : "Full-time",
+    id: `past-${slug(title)}`, title, category, location: "Philippines", type: title.includes("part-time") ? "Part-time" : "Full-time",
     shift, posted: posted || today(), status, applicants,
     summary: `Join a GSS client team as their ${title.toLowerCase()}.`,
     responsibilities: ["Work as part of the client's own team", "Report to the client's manager each day"],
@@ -131,14 +131,14 @@
     const base = (window.GSS_SEED_JOBS || []).map((j, i) => ({ ...j, status: "open", applicants: applicants[i % applicants.length] }));
     return base.concat([
       {
-        id: "payroll-officer", title: "Payroll officer", category: "Finance and accounting", location: "Remote, Philippines",
+        id: "payroll-officer", title: "Payroll officer", category: "Finance and accounting", location: "Philippines",
         type: "Full-time", shift: "Australian business hours", posted: today(), status: "draft", applicants: 0,
         summary: "Run fortnightly payroll for a group of hospitality venues.",
         responsibilities: ["Process payroll in Xero and KeyPay", "Check timesheets and leave"],
         requirements: ["2+ years of payroll experience", "Strong attention to detail"],
       },
       {
-        id: "seo-specialist", title: "SEO specialist", category: "Digital marketing", location: "Remote, Philippines",
+        id: "seo-specialist", title: "SEO specialist", category: "Digital marketing", location: "Philippines",
         type: "Full-time", shift: "US Eastern hours", posted: "2026-09-18", status: "closed", applicants: 63,
         summary: "Grow organic traffic for a US software company.",
         responsibilities: ["Plan and run keyword research", "Brief writers and track rankings"],
@@ -701,8 +701,15 @@
       placeholder: "For example, Project-based",
       icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>',
     },
+    {
+      id: "locations", key: "locations", jobField: "location",
+      name: "Locations", one: "location",
+      desc: "Where someone works in the role. Candidates see it on every job.",
+      placeholder: "For example, Cebu",
+      icon: '<svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+    },
   ];
-  let config = window.GSS_loadConfig ? window.GSS_loadConfig() : { categories: [], workTypes: [] };
+  let config = window.GSS_loadConfig ? window.GSS_loadConfig() : { categories: [], workTypes: [], locations: [] };
   let settingsItem = CONFIG_ITEMS[0].id;
   const saveConfig = () => store.set(KEYS.config, config);
   const canEditSettings = () => ["owner", "admin"].includes(me().role);
@@ -784,10 +791,116 @@
     note.hidden = !used;
     note.textContent = used ? `${plural(used, "job")} will update to the new name.` : "";
     setConfigError("");
+    setSuggestMode(item.key === "locations");
     cModal.showModal();
     cInput.focus(); cInput.select();
   };
   cInput.addEventListener("input", () => setConfigError(""));
+
+  /* ---------- Location search ----------
+     Adding a location searches a built-in list of cities and countries.
+     A prototype stand-in for a real places lookup. */
+  const PLACES = [
+    ["Manila", "Metro Manila"], ["Makati", "Metro Manila"], ["Quezon City", "Metro Manila"], ["Taguig", "Metro Manila"],
+    ["Pasig", "Metro Manila"], ["Mandaluyong", "Metro Manila"], ["Parañaque", "Metro Manila"], ["Alabang", "Metro Manila"],
+    ["Cebu", "Central Visayas"], ["Mandaue", "Central Visayas"], ["Dumaguete", "Central Visayas"], ["Davao", "Davao Region"],
+    ["Iloilo", "Western Visayas"], ["Bacolod", "Western Visayas"], ["Cagayan de Oro", "Northern Mindanao"], ["Baguio", "Cordillera"],
+    ["Clark", "Central Luzon"], ["Angeles", "Central Luzon"], ["Santa Rosa", "Calabarzon"], ["General Santos", "Soccsksargen"],
+  ];
+  const COUNTRIES = ["Philippines", "Australia", "New Zealand", "India", "Vietnam", "Indonesia", "Malaysia", "Singapore", "Colombia", "South Africa"];
+  const CANDIDATES = [
+    ...COUNTRIES.map((c) => ({ value: c, hint: "Country", icon: "globe" })),
+    ...PLACES.map(([city, region]) => ({ value: city, hint: `${region}, Philippines`, icon: "pin" })),
+  ];
+  const SUGGEST_ICON = {
+    pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+    globe: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.3 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.3-3.5-8.5s1.1-6.1 3.5-8.5Z"/></svg>',
+  };
+  const sList = $("#config-suggest");
+  const sStatus = $("#config-suggest-status");
+  let suggestOn = false;
+  let matches = [];
+  let active = -1;
+  const fold = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const highlight = (value, words) => {
+    const folded = fold(value);
+    const hit = new Array(value.length).fill(false);
+    words.forEach((w) => { let i = folded.indexOf(w); while (i > -1) { for (let k = i; k < i + w.length; k++) hit[k] = true; i = folded.indexOf(w, i + 1); } });
+    let out = "", open = false;
+    [...value].forEach((ch, i) => {
+      if (hit[i] && !open) { out += "<mark>"; open = true; }
+      if (!hit[i] && open) { out += "</mark>"; open = false; }
+      out += esc(ch);
+    });
+    return open ? `${out}</mark>` : out;
+  };
+  const closeSuggest = () => {
+    matches = []; active = -1;
+    sList.hidden = true; sList.innerHTML = "";
+    if (suggestOn) { cInput.setAttribute("aria-expanded", "false"); cInput.removeAttribute("aria-activedescendant"); }
+  };
+  const setActive = (i) => {
+    active = i;
+    [...sList.children].forEach((li, k) => li.setAttribute("aria-selected", k === i ? "true" : "false"));
+    if (i > -1) { cInput.setAttribute("aria-activedescendant", `suggest-${i}`); sList.children[i].scrollIntoView({ block: "nearest" }); }
+    else cInput.removeAttribute("aria-activedescendant");
+  };
+  const renderSuggest = () => {
+    const words = fold(cInput.value).split(/[\s,]+/).filter(Boolean);
+    if (!words.length) { closeSuggest(); sStatus.textContent = ""; return; }
+    const taken = config.locations || [];
+    matches = CANDIDATES
+      .filter((c) => !taken.some((t) => sameText(t, c.value)))
+      .filter((c) => { const hay = fold(`${c.value} ${c.hint}`); return words.every((w) => hay.includes(w)); })
+      .sort((a, b) => Number(!fold(a.value).startsWith(words[0])) - Number(!fold(b.value).startsWith(words[0])))
+      .slice(0, 6);
+    active = -1;
+    if (!matches.length) { closeSuggest(); sStatus.textContent = "No matching places. You can still add what you typed."; return; }
+    sList.innerHTML = matches.map((m, i) => `
+      <li role="option" id="suggest-${i}" aria-selected="false" data-i="${i}">
+        ${SUGGEST_ICON[m.icon]}
+        <span class="suggest__text"><strong>${highlight(m.value, words)}</strong><span>${esc(m.hint)}</span></span>
+      </li>`).join("");
+    sList.hidden = false;
+    cInput.setAttribute("aria-expanded", "true");
+    cInput.removeAttribute("aria-activedescendant");
+    sStatus.textContent = `${plural(matches.length, "place")} found. Use the arrow keys to choose.`;
+  };
+  const pick = (i) => {
+    const m = matches[i];
+    if (!m) return;
+    cInput.value = m.value;
+    setConfigError("");
+    closeSuggest();
+    sStatus.textContent = `${m.value} selected`;
+    cInput.focus();
+  };
+  function setSuggestMode(on) {
+    suggestOn = on;
+    closeSuggest();
+    sStatus.textContent = "";
+    if (on) {
+      cInput.setAttribute("role", "combobox");
+      cInput.setAttribute("aria-autocomplete", "list");
+      cInput.setAttribute("aria-controls", "config-suggest");
+      cInput.setAttribute("aria-expanded", "false");
+    } else {
+      ["role", "aria-autocomplete", "aria-controls", "aria-expanded", "aria-activedescendant"].forEach((a) => cInput.removeAttribute(a));
+    }
+  }
+  cInput.addEventListener("input", () => { if (suggestOn) renderSuggest(); });
+  cInput.addEventListener("keydown", (e) => {
+    if (!suggestOn || sList.hidden) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setActive(active < matches.length - 1 ? active + 1 : 0); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive(active > 0 ? active - 1 : matches.length - 1); }
+    else if (e.key === "Enter" && active > -1) { e.preventDefault(); pick(active); }
+    else if (e.key === "Escape") { e.preventDefault(); closeSuggest(); }
+  });
+  // Escape on an open list closes the list, not the modal
+  cModal.addEventListener("cancel", (e) => { if (!sList.hidden) { e.preventDefault(); closeSuggest(); } });
+  cModal.addEventListener("close", closeSuggest);
+  sList.addEventListener("mousedown", (e) => e.preventDefault());
+  sList.addEventListener("click", (e) => { const li = e.target.closest("li[data-i]"); if (li) pick(Number(li.dataset.i)); });
 
   const dModal = $("#config-delete-modal");
   let deleting = null;
