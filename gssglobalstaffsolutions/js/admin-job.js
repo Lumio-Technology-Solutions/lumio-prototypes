@@ -75,7 +75,7 @@
   };
   fillSelect("category", config.categories, job && job.category);
   fillSelect("type", config.workTypes, job && job.type);
-  fillSelect("location", config.locations, job && job.location);
+  fillSelect("location", config.locations.map(window.GSS_locationLabel), job && job.location);
 
   const editor = $("#f-desc");
   try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (e) { /* ignore */ }

@@ -705,7 +705,7 @@
       id: "locations", key: "locations", jobField: "location",
       name: "Locations", one: "location",
       desc: "Where someone works in the role. Candidates see it on every job.",
-      placeholder: "For example, Cebu",
+      placeholder: "",
       icon: '<svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.5"/></svg>',
     },
   ];
@@ -713,7 +713,10 @@
   let settingsItem = CONFIG_ITEMS[0].id;
   const saveConfig = () => store.set(KEYS.config, config);
   const canEditSettings = () => ["owner", "admin"].includes(me().role);
-  const usage = (item, value) => jobs.filter((j) => j[item.jobField] === value).length;
+  // Locations are { country, region, city }; every other list holds plain names
+  const isPlaceItem = (item) => item.key === "locations";
+  const labelOf = (item, v) => (isPlaceItem(item) ? window.GSS_locationLabel(v) : v);
+  const usage = (item, value) => jobs.filter((j) => j[item.jobField] === labelOf(item, value)).length;
   const countOf = (n, one) => `${n} ${n === 1 ? one : one.endsWith("y") ? `${one.slice(0, -1)}ies` : `${one}s`}`;
   const sameText = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -747,13 +750,19 @@
       <ol class="config-list" id="config-list">
         ${values.map((v, i) => {
           const used = usage(item, v);
+          const label = labelOf(item, v);
           return `
           <li class="config-row" data-i="${i}">
-            <span class="config-row__name">${esc(v)}</span>
+            ${isPlaceItem(item) ? `
+            <span class="config-row__place">
+              <span class="config-row__name">${esc(v.city)}</span>
+              <span class="config-row__meta">${esc(v.region)}, ${esc(v.country)}</span>
+            </span>` : `
+            <span class="config-row__name">${esc(v)}</span>`}
             ${editable ? `
             <span class="config-row__actions">
-              <button class="icon-btn" type="button" data-act="rename" aria-label="Edit ${esc(v)}" title="Edit">${IC.pencil}</button>
-              <button class="icon-btn icon-btn--danger" type="button" data-act="delete" aria-label="Delete ${esc(v)}"
+              <button class="icon-btn" type="button" data-act="rename" aria-label="Edit ${esc(label)}" title="Edit">${IC.pencil}</button>
+              <button class="icon-btn icon-btn--danger" type="button" data-act="delete" aria-label="Delete ${esc(label)}"
                 ${used ? `aria-disabled="true" title="Used by ${plural(used, "job")}. Move ${used === 1 ? "it" : "them"} to another ${item.one} first."` : ""}>${IC.trash}</button>
             </span>` : ""}
           </li>`;
@@ -773,6 +782,7 @@
   const setConfigError = (msg) => {
     cInput.setAttribute("aria-invalid", msg ? "true" : "false");
     $("#config-name-error").textContent = msg;
+    ["country", "region", "city"].forEach((k) => setPlaceError(k, ""));
   };
   const openConfigModal = (item, i = null) => {
     editing = i;
@@ -784,129 +794,75 @@
       ? "It'll show up in the job form straight away."
       : `Renaming changes it everywhere it's shown, including on your careers page.`;
     $("#config-submit").textContent = i === null ? `Add ${item.one}` : "Save changes";
+    const place = isPlaceItem(item);
+    $("#config-name-field").hidden = place;
+    $("#config-place").hidden = !place;
+    const note = place ? $("#config-place-note") : $("#config-name-note");
+    note.hidden = !used;
+    note.textContent = used ? `${plural(used, "job")} will update to the new ${place ? "location" : "name"}.` : "";
+    setConfigError("");
+    if (place) {
+      if (i === null) $("#config-modal-sub").textContent = "Pick the country, then its region, then the city.";
+      setPlace(value || {});
+      cModal.showModal();
+      pCountry.focus();
+      return;
+    }
     cInput.value = value;
     cInput.placeholder = item.placeholder;
     $('label[for="config-name"]').textContent = `${cap} name`;
-    const note = $("#config-name-note");
-    note.hidden = !used;
-    note.textContent = used ? `${plural(used, "job")} will update to the new name.` : "";
-    setConfigError("");
-    setSuggestMode(item.key === "locations");
     cModal.showModal();
     cInput.focus(); cInput.select();
   };
   cInput.addEventListener("input", () => setConfigError(""));
 
-  /* ---------- Location search ----------
-     Adding a location searches a built-in list of cities and countries.
-     A prototype stand-in for a real places lookup. */
-  const PLACES = [
-    ["Manila", "Metro Manila"], ["Makati", "Metro Manila"], ["Quezon City", "Metro Manila"], ["Taguig", "Metro Manila"],
-    ["Pasig", "Metro Manila"], ["Mandaluyong", "Metro Manila"], ["Parañaque", "Metro Manila"], ["Alabang", "Metro Manila"],
-    ["Cebu", "Central Visayas"], ["Mandaue", "Central Visayas"], ["Dumaguete", "Central Visayas"], ["Davao", "Davao Region"],
-    ["Iloilo", "Western Visayas"], ["Bacolod", "Western Visayas"], ["Cagayan de Oro", "Northern Mindanao"], ["Baguio", "Cordillera"],
-    ["Clark", "Central Luzon"], ["Angeles", "Central Luzon"], ["Santa Rosa", "Calabarzon"], ["General Santos", "Soccsksargen"],
-  ];
-  const COUNTRIES = ["Philippines", "Australia", "New Zealand", "India", "Vietnam", "Indonesia", "Malaysia", "Singapore", "Colombia", "South Africa"];
-  const CANDIDATES = [
-    ...COUNTRIES.map((c) => ({ value: c, hint: "Country", icon: "globe" })),
-    ...PLACES.map(([city, region]) => ({ value: city, hint: `${region}, Philippines`, icon: "pin" })),
-  ];
-  const SUGGEST_ICON = {
-    pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.5"/></svg>',
-    globe: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.3 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.3-3.5-8.5s1.1-6.1 3.5-8.5Z"/></svg>',
+  /* ---------- Location: country → region → city ----------
+     Each list is fed by the choice before it, so a city always belongs to
+     the region shown, and the region to the country. */
+  const GEO = window.GSS_GEO || [];
+  const pCountry = $("#config-country");
+  const pRegion = $("#config-region");
+  const pCity = $("#config-city");
+  const PLACE_SELECTS = { country: pCountry, region: pRegion, city: pCity };
+  const setPlaceError = (k, msg) => {
+    PLACE_SELECTS[k].setAttribute("aria-invalid", msg ? "true" : "false");
+    $(`#config-${k}-error`).textContent = msg;
   };
-  const sList = $("#config-suggest");
-  const sStatus = $("#config-suggest-status");
-  let suggestOn = false;
-  let matches = [];
-  let active = -1;
-  const fold = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const highlight = (value, words) => {
-    const folded = fold(value);
-    const hit = new Array(value.length).fill(false);
-    words.forEach((w) => { let i = folded.indexOf(w); while (i > -1) { for (let k = i; k < i + w.length; k++) hit[k] = true; i = folded.indexOf(w, i + 1); } });
-    let out = "", open = false;
-    [...value].forEach((ch, i) => {
-      if (hit[i] && !open) { out += "<mark>"; open = true; }
-      if (!hit[i] && open) { out += "</mark>"; open = false; }
-      out += esc(ch);
-    });
-    return open ? `${out}</mark>` : out;
+  const countryOf = () => GEO.find((c) => c.name === pCountry.value);
+  const regionOf = () => (countryOf()?.regions || []).find((r) => r.name === pRegion.value);
+  const options = (prompt, names, current) =>
+    `<option value="">${prompt}</option>` +
+    names.map((n) => `<option${n === current ? " selected" : ""}>${esc(n)}</option>`).join("");
+  // Fill one list and say why it's empty when the one before isn't chosen yet
+  const fillPlace = (select, hintId, parent, names, current, hint) => {
+    select.innerHTML = options(parent ? `Select ${select.id.replace("config-", "")}` : "—", names, current);
+    select.disabled = !parent;
+    $(hintId).hidden = !!parent;
+    $(hintId).textContent = hint;
   };
-  const closeSuggest = () => {
-    matches = []; active = -1;
-    sList.hidden = true; sList.innerHTML = "";
-    if (suggestOn) { cInput.setAttribute("aria-expanded", "false"); cInput.removeAttribute("aria-activedescendant"); }
+  const fillRegions = (current = "") => {
+    const c = countryOf();
+    fillPlace(pRegion, "#config-region-hint", c, c ? c.regions.map((r) => r.name) : [], current, "Choose a country first.");
   };
-  const setActive = (i) => {
-    active = i;
-    [...sList.children].forEach((li, k) => li.setAttribute("aria-selected", k === i ? "true" : "false"));
-    if (i > -1) { cInput.setAttribute("aria-activedescendant", `suggest-${i}`); sList.children[i].scrollIntoView({ block: "nearest" }); }
-    else cInput.removeAttribute("aria-activedescendant");
+  const fillCities = (current = "") => {
+    const r = regionOf();
+    fillPlace(pCity, "#config-city-hint", r, r ? r.cities.map((x) => x.name) : [], current,
+      countryOf() ? "Choose a region first." : "Choose a country and region first.");
   };
-  const renderSuggest = () => {
-    const words = fold(cInput.value).split(/[\s,]+/).filter(Boolean);
-    if (!words.length) { closeSuggest(); sStatus.textContent = ""; return; }
-    const taken = config.locations || [];
-    matches = CANDIDATES
-      .filter((c) => !taken.some((t) => sameText(t, c.value)))
-      .filter((c) => { const hay = fold(`${c.value} ${c.hint}`); return words.every((w) => hay.includes(w)); })
-      .sort((a, b) => Number(!fold(a.value).startsWith(words[0])) - Number(!fold(b.value).startsWith(words[0])))
-      .slice(0, 6);
-    active = -1;
-    if (!matches.length) { closeSuggest(); sStatus.textContent = "No matching places. You can still add what you typed."; return; }
-    sList.innerHTML = matches.map((m, i) => `
-      <li role="option" id="suggest-${i}" aria-selected="false" data-i="${i}">
-        ${SUGGEST_ICON[m.icon]}
-        <span class="suggest__text"><strong>${highlight(m.value, words)}</strong><span>${esc(m.hint)}</span></span>
-      </li>`).join("");
-    sList.hidden = false;
-    cInput.setAttribute("aria-expanded", "true");
-    cInput.removeAttribute("aria-activedescendant");
-    sStatus.textContent = `${plural(matches.length, "place")} found. Use the arrow keys to choose.`;
-  };
-  const pick = (i) => {
-    const m = matches[i];
-    if (!m) return;
-    cInput.value = m.value;
-    setConfigError("");
-    closeSuggest();
-    sStatus.textContent = `${m.value} selected`;
-    cInput.focus();
-  };
-  function setSuggestMode(on) {
-    suggestOn = on;
-    closeSuggest();
-    sStatus.textContent = "";
-    if (on) {
-      cInput.setAttribute("role", "combobox");
-      cInput.setAttribute("aria-autocomplete", "list");
-      cInput.setAttribute("aria-controls", "config-suggest");
-      cInput.setAttribute("aria-expanded", "false");
-    } else {
-      ["role", "aria-autocomplete", "aria-controls", "aria-expanded", "aria-activedescendant"].forEach((a) => cInput.removeAttribute(a));
-    }
+  function setPlace(v) {
+    pCountry.innerHTML = options("Select country", GEO.map((c) => c.name), v.country);
+    fillRegions(v.region);
+    fillCities(v.city);
   }
-  cInput.addEventListener("input", () => { if (suggestOn) renderSuggest(); });
-  cInput.addEventListener("keydown", (e) => {
-    if (!suggestOn || sList.hidden) return;
-    if (e.key === "ArrowDown") { e.preventDefault(); setActive(active < matches.length - 1 ? active + 1 : 0); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); setActive(active > 0 ? active - 1 : matches.length - 1); }
-    else if (e.key === "Enter" && active > -1) { e.preventDefault(); pick(active); }
-    else if (e.key === "Escape") { e.preventDefault(); closeSuggest(); }
-  });
-  // Escape on an open list closes the list, not the modal
-  cModal.addEventListener("cancel", (e) => { if (!sList.hidden) { e.preventDefault(); closeSuggest(); } });
-  cModal.addEventListener("close", closeSuggest);
-  sList.addEventListener("mousedown", (e) => e.preventDefault());
-  sList.addEventListener("click", (e) => { const li = e.target.closest("li[data-i]"); if (li) pick(Number(li.dataset.i)); });
+  pCountry.addEventListener("change", () => { setPlaceError("country", ""); fillRegions(); fillCities(); });
+  pRegion.addEventListener("change", () => { setPlaceError("region", ""); fillCities(); });
+  pCity.addEventListener("change", () => setPlaceError("city", ""));
 
   const dModal = $("#config-delete-modal");
   let deleting = null;
   const openDeleteModal = (item, i) => {
     deleting = i;
-    const value = config[item.key][i];
+    const value = labelOf(item, config[item.key][i]);
     $("#config-delete-title").textContent = `Delete ${item.one}?`;
     $("#config-delete-sub").textContent = `"${value}" will be removed from the job form. No jobs use it, so nothing else changes.`;
     $("#config-delete-submit").textContent = `Delete ${item.one}`;
@@ -923,7 +879,7 @@
     if (value === undefined) return;
     list.splice(i, 1);
     saveConfig(); renderSettings();
-    toast(`${value} deleted`, () => { list.splice(i, 0, value); saveConfig(); renderSettings(); });
+    toast(`${labelOf(item, value)} deleted`, () => { list.splice(i, 0, value); saveConfig(); renderSettings(); });
   });
 
   const validateValue = (item, value, ignoreIndex = -1) => {
@@ -936,25 +892,38 @@
   cForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const item = CONFIG_ITEMS.find((c) => c.id === settingsItem);
-    const next = cInput.value.trim();
-    const err = validateValue(item, next, editing === null ? -1 : editing);
-    if (err) { setConfigError(err); cInput.focus(); return; }
+    const ignore = editing === null ? -1 : editing;
+    let next;
+    if (isPlaceItem(item)) {
+      next = { country: pCountry.value, region: pRegion.value, city: pCity.value };
+      // Only the first gap is flagged: the lists after it are still locked
+      const missing = ["country", "region", "city"].find((k) => !next[k]);
+      if (missing) { setPlaceError(missing, `Select a ${missing}.`); PLACE_SELECTS[missing].focus(); return; }
+      const dupe = config.locations.some((l, k) => k !== ignore && l.country === next.country && l.region === next.region && l.city === next.city);
+      if (dupe) { setPlaceError("city", `${next.city} is already in the list.`); pCity.focus(); return; }
+    } else {
+      next = cInput.value.trim();
+      const err = validateValue(item, next, ignore);
+      if (err) { setConfigError(err); cInput.focus(); return; }
+    }
+    const nextLabel = labelOf(item, next);
     if (editing === null) {
       config[item.key].push(next);
       saveConfig(); cModal.close(); renderSettings();
-      toast(`${next} added`);
+      toast(`${nextLabel} added`);
       return;
     }
     const i = editing;
-    const oldName = config[item.key][i];
+    const old = config[item.key][i];
+    const oldName = labelOf(item, old);
     cModal.close();
-    if (next === oldName) return;
+    if (JSON.stringify(next) === JSON.stringify(old)) return;
     const affected = jobs.filter((j) => j[item.jobField] === oldName);
     config[item.key][i] = next;
-    affected.forEach((j) => { j[item.jobField] = next; });
+    affected.forEach((j) => { j[item.jobField] = nextLabel; });
     saveConfig(); saveJobs(); renderSettings(); renderJobs();
-    toast(`Renamed to ${next}${affected.length ? ` and updated ${plural(affected.length, "job")}` : ""}`, () => {
-      config[item.key][i] = oldName;
+    toast(`${isPlaceItem(item) ? "Changed" : "Renamed"} to ${nextLabel}${affected.length ? ` and updated ${plural(affected.length, "job")}` : ""}`, () => {
+      config[item.key][i] = old;
       affected.forEach((j) => { j[item.jobField] = oldName; });
       saveConfig(); saveJobs(); renderSettings(); renderJobs();
     });
@@ -975,7 +944,7 @@
       const value = list[i];
       const used = usage(item, value);
       if (used) {
-        toast(`${value} is used by ${plural(used, "job")}. Move ${used === 1 ? "it" : "them"} to another ${item.one} first.`);
+        toast(`${labelOf(item, value)} is used by ${plural(used, "job")}. Move ${used === 1 ? "it" : "them"} to another ${item.one} first.`);
         return;
       }
       openDeleteModal(item, i);

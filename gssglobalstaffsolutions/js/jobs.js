@@ -164,8 +164,16 @@
   const DEFAULT_CONFIG = {
     categories: ["Finance and accounting", "Customer and sales support", "Operations and admin", "Digital marketing", "IT and development", "eCommerce and logistics"],
     workTypes: ["Full-time", "Part-time", "Contract"],
-    locations: ["Philippines", "Manila"],
+    // country 1—N region 1—N city; a location points at one city
+    locations: [
+      { country: "Philippines", region: "Metro Manila", city: "Manila" },
+      { country: "Philippines", region: "Central Visayas", city: "Cebu City" },
+      { country: "Philippines", region: "Davao Region", city: "Davao City" },
+    ],
   };
+  // What candidates and the job form see, e.g. "Cebu City, Philippines"
+  window.GSS_locationLabel = (l) => (l.city === l.country ? l.city : `${l.city}, ${l.country}`);
+  const isPlace = (l) => l && typeof l === "object" && l.country && l.region && l.city;
   window.GSS_DEFAULT_CONFIG = DEFAULT_CONFIG;
   window.GSS_loadConfig = () => {
     let c = null;
@@ -173,7 +181,10 @@
     return {
       categories: c && Array.isArray(c.categories) ? c.categories : DEFAULT_CONFIG.categories.slice(),
       workTypes: c && Array.isArray(c.workTypes) ? c.workTypes : DEFAULT_CONFIG.workTypes.slice(),
-      locations: c && Array.isArray(c.locations) ? c.locations : DEFAULT_CONFIG.locations.slice(),
+      // Locations saved before they had a country and region are dropped
+      locations: c && Array.isArray(c.locations) && c.locations.some(isPlace)
+        ? c.locations.filter(isPlace)
+        : DEFAULT_CONFIG.locations.map((l) => ({ ...l })),
     };
   };
   let saved = null;
