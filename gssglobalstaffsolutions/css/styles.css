@@ -1145,3 +1145,22 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 }
 .industries__orbit--inner { border-style: solid; border-color: rgba(76,123,208,.16); }
 .industries.is-in .industries__orbit { opacity: 1; }
+
+/* Tablet and mobile: the orbits would cover the heading, so the tags settle
+   into a wrapped cloud under it and fade up one after another. */
+.motion .industries.is-compact { min-height: 0; }
+.motion .industries.is-compact .industries__orbit { display: none; }
+.motion .industries.is-compact .industries__list {
+  position: relative; inset: auto; z-index: 1; display: flex; flex-wrap: wrap; justify-content: center;
+  gap: 10px; max-width: 640px; margin: 36px auto 0; pointer-events: auto;
+}
+.motion .industries.is-compact .industries__list li {
+  position: relative; left: auto; top: auto; will-change: auto; white-space: normal;
+  opacity: 0; transform: translateY(14px);
+  transition: opacity .6s var(--ease) var(--d, 0s), transform .6s var(--ease) var(--d, 0s), background-color .25s, color .25s;
+}
+.motion .industries.is-compact.is-in .industries__list li { opacity: 1; transform: none; }
+@media (max-width: 560px) {
+  .motion .industries.is-compact .industries__list { gap: 8px; margin-top: 28px; }
+  .motion .industries.is-compact .industries__list li { padding: 9px 16px; font-size: var(--fs-sm, .9375rem); }
+}

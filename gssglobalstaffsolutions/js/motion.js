@@ -248,10 +248,29 @@
     let rx0 = 0;
     let ry0 = 0;
     let narrow = false;
+    // Below this width the orbits are no wider than the heading, so the tags
+    // would circle over the text. There the tags settle into a cloud under it.
+    const compactMQ = window.matchMedia("(max-width: 1080px)");
+    let compact = null;
     ring.addEventListener("pointerover", () => { slow = true; });
     ring.addEventListener("pointerout", () => { slow = false; });
 
+    const setCompact = () => {
+      if (compact === compactMQ.matches) return;
+      compact = compactMQ.matches;
+      indSec.classList.toggle("is-compact", compact);
+      lis.forEach((li, i) => {
+        li.style.transform = "";
+        li.style.opacity = "";
+        li.style.zIndex = "";
+        li.front = null;
+        li.style.setProperty("--d", `${(i * 0.05).toFixed(2)}s`);
+      });
+    };
+
     const measure = () => {
+      setCompact();
+      if (compact) return;
       const w = indSec.clientWidth;
       const h = indSec.clientHeight;
       narrow = w < 700;
@@ -268,6 +287,7 @@
     reveal(indSec);
 
     const place = (dt) => {
+      if (compact) return;
       if (intro < 1 && indSec.classList.contains("is-in")) intro = Math.min(1, intro + dt / 1200);
       const e = 1 - Math.pow(1 - intro, 3);
       angle += dt * (slow ? 0.00003 : 0.00016);
