@@ -198,17 +198,28 @@
     const R = seeded(5);
     const cardEls = $$(".field__card", fWorld);
     const n = cardEls.length;
+    const jitter = [];
     cardEls.forEach((el, i) => {
-      // spread evenly across the width with a little jitter
-      const lane = (i + 0.5) / n;
-      const left = 6 + lane * 88 + (R() * 2 - 1) * 3;
+      jitter[i] = (R() * 2 - 1) * 3; // drawn first, as before, so depths stay the same
       const depth = R(); // 0 far, 1 near
-      el.style.setProperty("--left", `${left.toFixed(1)}%`);
       el.style.setProperty("--y", `${Math.round(18 + depth * 150)}px`);
       el.style.setProperty("--s", (0.32 + depth * 0.5).toFixed(2));
       el.style.zIndex = Math.round(depth * 10);
       el.style.animationDelay = `${(-((i * 7) % n) / n * 12).toFixed(2)}s`;
     });
+    // Spread the cards that are showing evenly across the width, with a little
+    // jitter. Phones show only the first 7 (see styles.css), so the lanes are
+    // shared out among those rather than among every card.
+    const phoneMQ = window.matchMedia("(max-width: 700px)");
+    const spread = () => {
+      const shown = phoneMQ.matches ? Math.min(7, n) : n;
+      cardEls.slice(0, shown).forEach((el, i) => {
+        const left = 6 + ((i + 0.5) / shown) * 88 + jitter[i];
+        el.style.setProperty("--left", `${left.toFixed(1)}%`);
+      });
+    };
+    spread();
+    phoneMQ.addEventListener("change", spread);
     const floor = $(".field__floor", fStage);
     const sizeFloor = () => floor && floor.style.setProperty("--floor-h", `${floor.clientHeight}px`);
     sizeFloor();
