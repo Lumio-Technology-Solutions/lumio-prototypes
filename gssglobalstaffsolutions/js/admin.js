@@ -83,6 +83,7 @@
     pause: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>',
     copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+    key: '<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l2 2"/></svg>',
     mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
     check: '<svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.5 3.6"/></svg>',
     download: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg>',
@@ -147,12 +148,20 @@
     ], PAST_JOBS);
   };
 
+  // Birthday and company position, also used to fill in teams saved before these fields existed
+  const USER_EXTRA = {
+    u1: { birthday: "1988-04-12", position: "Managing Director", branch: "Manila, Philippines" },
+    u2: { birthday: "1990-09-03", position: "Operations Manager", branch: "Manila, Philippines" },
+    u3: { birthday: "1994-01-27", position: "Senior Recruiter", branch: "Cebu City, Philippines" },
+    u4: { birthday: "1996-06-15", position: "Recruiter", branch: "Davao City, Philippines" },
+    u5: { birthday: "1999-11-08", position: "HR Assistant", branch: "Manila, Philippines" },
+  };
   const seedTeam = () => [
-    { id: "u1", name: session.name || "You", email: session.email, role: "owner", status: "active", seen: "Now" },
-    { id: "u2", name: "Maria Santos", email: "maria@gssglobalstaffsolutions.com", role: "admin", status: "active", seen: "2 hours ago" },
-    { id: "u3", name: "Joshua Reyes", email: "joshua@gssglobalstaffsolutions.com", role: "recruiter", status: "active", seen: "Yesterday" },
-    { id: "u4", name: "Angela Cruz", email: "angela@gssglobalstaffsolutions.com", role: "recruiter", status: "active", seen: "3 days ago" },
-    { id: "u5", name: "Paolo Garcia", email: "paolo@gssglobalstaffsolutions.com", role: "viewer", status: "invited", seen: "Invite sent 1 day ago" },
+    { id: "u1", name: session.name || "You", ...splitName(session.name || "You"), email: session.email, role: "owner", status: "active", seen: "Now", ...USER_EXTRA.u1 },
+    { id: "u2", name: "Maria Santos", firstName: "Maria", lastName: "Santos", email: "maria@gssglobalstaffsolutions.com", role: "admin", status: "active", seen: "2 hours ago", ...USER_EXTRA.u2 },
+    { id: "u3", name: "Joshua Reyes", firstName: "Joshua", lastName: "Reyes", email: "joshua@gssglobalstaffsolutions.com", role: "recruiter", status: "active", seen: "Yesterday", ...USER_EXTRA.u3 },
+    { id: "u4", name: "Angela Cruz", firstName: "Angela", lastName: "Cruz", email: "angela@gssglobalstaffsolutions.com", role: "recruiter", status: "active", seen: "3 days ago", ...USER_EXTRA.u4 },
+    { id: "u5", name: "Paolo Garcia", firstName: "Paolo", lastName: "Garcia", email: "paolo@gssglobalstaffsolutions.com", role: "viewer", status: "invited", seen: "Invite sent 1 day ago", ...USER_EXTRA.u5 },
   ];
 
   let jobs = store.get(KEYS.jobs) || seedJobs();
@@ -164,8 +173,15 @@
   let team = store.get(KEYS.team) || seedTeam();
   // Make sure whoever signed in is on the team as an owner
   if (!team.some((p) => p.email === session.email)) {
-    team.unshift({ id: `u${Date.now()}`, name: session.name || "You", email: session.email, role: "owner", status: "active", seen: "Now" });
+    team.unshift({ id: `u${Date.now()}`, name: session.name || "You", ...splitName(session.name || "You"), email: session.email, role: "owner", status: "active", seen: "Now" });
   }
+  // Fill in fields added after a team was first saved: birthday, position, branch, first and last name
+  const splitName = (name) => { const [first, ...rest] = String(name || "").trim().split(/\s+/); return { firstName: first || "", lastName: rest.join(" ") }; };
+  team.forEach((p) => {
+    if (p.position == null) Object.assign(p, { birthday: "", position: "" }, USER_EXTRA[p.id]);
+    if (p.branch == null) p.branch = (USER_EXTRA[p.id] || {}).branch || "";
+    if (p.firstName == null) Object.assign(p, splitName(p.name));
+  });
   const me = () => team.find((p) => p.email === session.email);
   const saveJobs = () => store.set(KEYS.jobs, jobs);
   const saveTeam = () => store.set(KEYS.team, team);
@@ -237,18 +253,23 @@
 
   /* ---------- Views ---------- */
   const views = { jobs: $("#view-jobs"), applicants: $("#view-applicants"), settings: $("#view-settings") };
-  const titles = { jobs: "Jobs | GSS admin", applicants: "Applicants | GSS admin", settings: "System configuration | GSS admin" };
+  const titles = { jobs: "Jobs | GSS admin", applicants: "Applicants | GSS admin", settings: "Settings | GSS admin" };
   const route = () => {
     closeMenu();
-    const [top, sub] = location.hash.slice(1).split("/");
+    const [top, sub, third] = location.hash.slice(1).split("/");
     const v = views[top] ? top : "jobs";
     if (v === "applicants") { appJob = sub && jobs.some((j) => j.id === decodeURIComponent(sub) && j.status !== "draft") ? decodeURIComponent(sub) : ""; renderApplicants(); }
-    if (v === "settings") { settingsItem = CONFIG_ITEMS.some((c) => c.id === sub) ? sub : CONFIG_ITEMS[0].id; renderSettings(); }
+    if (v === "settings") {
+      settingsItem = sub === USERS.id || CONFIG_ITEMS.some((c) => c.id === sub) ? sub : CONFIG_ITEMS[0].id;
+      // #settings/users/new adds someone, #settings/users/<id> opens their profile
+      profileId = settingsItem === USERS.id && third && (third === "new" || team.some((p) => p.id === decodeURIComponent(third))) ? decodeURIComponent(third) : "";
+      renderSettings();
+    }
     Object.entries(views).forEach(([k, el]) => { el.hidden = k !== v; });
     document.querySelectorAll(".switch a").forEach((a) => {
       if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
-    document.title = titles[v];
+    document.title = v === "settings" ? `${settingsItem === USERS.id ? (profileId ? "User profile" : "User management") : "System configuration"} | GSS admin` : titles[v];
     window.scrollTo(0, 0);
   };
   window.addEventListener("hashchange", route);
@@ -677,7 +698,7 @@
   });
 
   /* ---------- Dialog closing ---------- */
-  [$("#config-modal"), $("#config-delete-modal")].forEach((d) => {
+  [$("#config-modal"), $("#config-delete-modal"), $("#reset-modal")].forEach((d) => {
     d.addEventListener("click", (e) => {
       if (e.target === d || e.target.closest("[data-close]")) d.close();
     });
@@ -726,14 +747,35 @@
     plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   };
 
+  /* Settings has two groups in its side nav: System configuration (the job
+     form's lists) and User management (who can sign in, and their role). */
+  const USERS = {
+    id: "users", name: "Users",
+    icon: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.8a3 3 0 0 1 0 5.4M17.5 14.2A5.5 5.5 0 0 1 20.5 19"/></svg>',
+  };
+  const navLink = (id, icon, name, meta) => `
+      <a href="#settings/${id}" class="settings__link" ${id === settingsItem ? 'aria-current="page"' : ""}>
+        <span class="settings__icon" aria-hidden="true">${icon}</span>
+        <span class="settings__text"><strong>${name}</strong><span>${meta}</span></span>
+      </a>`;
+  const usersMeta = () => {
+    const invited = team.filter((p) => p.status === "invited").length;
+    return `${plural(team.length, "user")}${invited ? `, ${invited} invited` : ""}`;
+  };
+
   const renderSettings = () => {
     const editable = canEditSettings();
-    $("#settings-nav").innerHTML = CONFIG_ITEMS.map((c) => `
-      <a href="#settings/${c.id}" class="settings__link" ${c.id === settingsItem ? 'aria-current="page"' : ""}>
-        <span class="settings__icon" aria-hidden="true">${c.icon}</span>
-        <span class="settings__text"><strong>${c.name}</strong><span>${countOf(config[c.key].length, c.one)}</span></span>
-      </a>`).join("");
+    $("#settings-nav").innerHTML = `
+      <div class="settings__group" role="group" aria-labelledby="settings-g-config">
+        <p class="settings__label" id="settings-g-config">System configuration</p>
+        ${CONFIG_ITEMS.map((c) => navLink(c.id, c.icon, c.name, countOf(config[c.key].length, c.one))).join("")}
+      </div>
+      <div class="settings__group" role="group" aria-labelledby="settings-g-users">
+        <p class="settings__label" id="settings-g-users">User management</p>
+        ${navLink(USERS.id, USERS.icon, USERS.name, usersMeta())}
+      </div>`;
 
+    if (settingsItem === USERS.id) { if (profileId) renderProfile(); else renderUsers(editable); return; }
     const item = CONFIG_ITEMS.find((c) => c.id === settingsItem);
     const values = config[item.key];
     $("#settings-panel").innerHTML = `
@@ -929,7 +971,245 @@
     });
   });
 
+  /* ---------- User management ----------
+     A table of everyone with access: name and email, birthday, company
+     position, role and status. Add and Edit share one modal. */
+  const owners = () => team.filter((p) => p.role === "owner").length;
+  const aRole = (id) => `${/^[aeiou]/i.test(roleName(id)) ? "an" : "a"} ${roleName(id).toLowerCase()}`;
+  let userQuery = "";
+
+  function renderUsers(editable) {
+    $("#settings-panel").innerHTML = `
+      <div class="settings__head">
+        <div>
+          <h2>User management</h2>
+          <p>Manage your team members and what their role lets them do.</p>
+        </div>
+      </div>
+      ${editable ? "" : `
+      <p class="settings__readonly">Only owners and admins can add or edit users.</p>`}
+      <div class="users-bar">
+        <h3>All users <span class="num" id="user-count">(${team.length})</span></h3>
+        <div class="users-bar__end">
+          <label class="search">
+            <span class="sr-only">Search users</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+            <input class="input" type="search" id="user-search" placeholder="Search by name, email or position" value="${esc(userQuery)}">
+          </label>
+          ${editable ? `<a class="btn btn--navy" href="#settings/users/new">${IC.plus}Add user</a>` : ""}
+        </div>
+      </div>
+      <div class="user-table" id="user-table" role="table" aria-label="Users"></div>`;
+    renderUserRows(editable);
+  }
+
+  function renderUserRows(editable = canEditSettings()) {
+    const q = userQuery.trim().toLowerCase();
+    const shown = team.filter((p) => !q || [p.name, p.email, p.position, roleName(p.role)].some((v) => (v || "").toLowerCase().includes(q)));
+    $("#user-count").textContent = q ? `(${shown.length} of ${team.length})` : `(${team.length})`;
+    $("#user-table").innerHTML = `
+      <div class="user-table__head" role="row">
+        <span role="columnheader">Name</span>
+        <span role="columnheader" class="col-birthday">Birthday</span>
+        <span role="columnheader">Company position</span>
+        <span role="columnheader">Role</span>
+        <span role="columnheader">Status</span>
+        <span role="columnheader"><span class="sr-only">Actions</span></span>
+      </div>
+      ${shown.length ? shown.map((p) => {
+        const isMe = p.email === session.email;
+        return `
+        <div class="user-row${p._new ? " is-new" : ""}" role="row" data-id="${esc(p.id)}">
+          <div class="cell-person" role="cell">
+            <span class="avatar" style="--av:${avColor(p.email)}" aria-hidden="true">${esc(initials(p.name))}</span>
+            <div class="cell-title"><strong>${esc(p.name)}${isMe ? ' <span class="user-row__you">(you)</span>' : ""}</strong><span>${esc(p.email)}</span></div>
+          </div>
+          <div class="cell-muted col-birthday num" role="cell">${p.birthday ? fmtDate(p.birthday) : "—"}</div>
+          <div class="user-row__position" role="cell"><span class="user-row__label">Position</span>${esc(p.position || "—")}</div>
+          <div class="user-row__role" role="cell"><span class="user-row__label">Role</span>${esc(roleName(p.role))}</div>
+          <div role="cell"><span class="status status--${p.status}" title="${esc(p.seen)}">${p.status === "active" ? "Active" : "Invited"}</span></div>
+          <div class="user-row__act" role="cell">
+            ${editable || isMe ? `<a class="btn btn--quiet user-row__edit" href="#settings/users/${encodeURIComponent(p.id)}" aria-label="Edit ${esc(p.name)}">${IC.pencil}Edit</a>` : ""}
+          </div>
+        </div>`;
+      }).join("") : `
+        <div class="empty empty--small">
+          <h3>No users match "${esc(userQuery.trim())}"</h3>
+          <p>Try a name, an email or a position.</p>
+        </div>`}`;
+    team.forEach((p) => delete p._new);
+  }
+
+  /* ---------- User profile: one page for adding someone and editing them ---------- */
+  let profileId = "";
+  const branches = () => config.locations.map((l) => window.GSS_locationLabel(l));
+  const req = '<span class="req" aria-hidden="true">*</span>';
+  const pField = (id, label, control, wide = "") => `
+    <div class="field${wide}">
+      <label for="user-${id}">${label} ${req}</label>
+      ${control}
+      <p class="field__error" id="user-${id}-error" role="alert"></p>
+    </div>`;
+  const pInput = (id, value, attrs) => `<input class="input" id="user-${id}" name="${id}" value="${esc(value)}" required aria-describedby="user-${id}-error" ${attrs}>`;
+
+  function renderProfile() {
+    const p = profileId === "new" ? null : team.find((x) => x.id === profileId);
+    const isMe = p && p.email === session.email;
+    const canEdit = canEditSettings();
+    const lastOwner = p && p.role === "owner" && owners() === 1;
+    const locked = !canEdit && !isMe;
+    const roleLock = isMe ? "You can't change your own role." : lastOwner ? "There needs to be at least one owner." : !canEdit ? "Only owners and admins can change roles." : "";
+    // Owners are only made by promoting someone who's already here
+    const roles = p ? ROLES : ROLES.filter((r) => r.id !== "owner");
+    const role = p ? p.role : "";
+    const bl = branches();
+    const branchOpts = p && p.branch && !bl.includes(p.branch) ? [...bl, p.branch] : bl;
+    const dis = locked ? "disabled" : "";
+    $("#settings-panel").innerHTML = `
+      <form id="user-form" class="profile" novalidate autocomplete="off">
+        <a class="profile__back" href="#settings/users"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 4-4 4 4 4"/></svg>All users</a>
+        <div class="settings__head profile__head">
+          <div>
+            <h2>${p ? "User profile" : "Add user"}</h2>
+            <p>${p
+              ? `${p.status === "invited" ? `<span class="status status--invited">Invited</span> ${esc(p.seen)}.` : `<span class="status status--active">Active</span> Last seen ${esc(p.seen.toLowerCase())}.`}`
+              : "We'll email them a link to set their password and sign in."}</p>
+          </div>
+          <div class="profile__actions">
+            <a class="btn btn--line" href="#settings/users">Cancel</a>
+            ${locked ? "" : `<button class="btn btn--navy" type="submit">${p ? "Save" : "Add user"}</button>`}
+          </div>
+        </div>
+        ${locked ? `<p class="settings__readonly">Only owners and admins can edit other users.</p>` : ""}
+
+        <div class="profile__card">
+          <p class="profile__req">Fields marked ${req} are required.</p>
+          <div class="profile__grid">
+            ${pField("first", "First name", pInput("first", p ? p.firstName : "", `maxlength="40" placeholder="Enter first name" autocomplete="off" ${dis}`))}
+            ${pField("last", "Last name", pInput("last", p ? p.lastName : "", `maxlength="40" placeholder="Enter last name" autocomplete="off" ${dis}`))}
+          </div>
+          <hr class="profile__rule">
+          <div class="profile__grid">
+            ${pField("email", "Email", pInput("email", p ? p.email : "", `type="email" maxlength="120" placeholder="Enter email" ${isMe ? "readonly" : ""} ${dis}`))}
+            ${pField("birthday", "Birthday", pInput("birthday", p ? p.birthday : "", `type="date" max="${today()}" ${dis}`))}
+            ${pField("position", "Company position", pInput("position", p ? p.position : "", `maxlength="60" placeholder="Enter company position" ${dis}`))}
+            <div class="field">
+              <label for="user-role">Role ${req}</label>
+              <select class="select" id="user-role" name="role" required aria-describedby="user-role-error user-role-hint" ${roleLock ? "disabled" : ""}>
+                <option value="">Select role</option>
+                ${roles.map((r) => `<option value="${r.id}" ${r.id === role ? "selected" : ""}>${r.name}</option>`).join("")}
+              </select>
+              <p class="field__hint" id="user-role-hint">${roleLock || (ROLES.find((r) => r.id === role) || {}).desc || ""}</p>
+              <p class="field__error" id="user-role-error" role="alert"></p>
+            </div>
+            <div class="field">
+              <label for="user-branch">Branch ${req}</label>
+              <select class="select" id="user-branch" name="branch" required aria-describedby="user-branch-error user-branch-hint" ${dis}>
+                <option value="">Select branch</option>
+                ${branchOpts.map((b) => `<option ${p && b === p.branch ? "selected" : ""}>${esc(b)}</option>`).join("")}
+              </select>
+              <p class="field__hint" id="user-branch-hint">Branches come from <a href="#settings/locations">Locations</a>.</p>
+              <p class="field__error" id="user-branch-error" role="alert"></p>
+            </div>
+          </div>
+        </div>
+
+        ${p && !isMe && canEdit ? `
+        <div class="profile__danger">
+          <button type="button" class="btn btn--danger" data-act="remove" ${lastOwner ? 'disabled title="There needs to be at least one owner"' : ""}>${ICON.trash}Remove user</button>
+          ${p.status === "invited"
+            ? `<button type="button" class="btn btn--line" data-act="resend">${ICON.mail}Resend invite</button>`
+            : `<button type="button" class="btn btn--line" data-act="reset-password">${ICON.key}Reset password</button>`}
+        </div>` : ""}
+      </form>`;
+    const first = $("#user-first");
+    if (first && !first.disabled) first.focus({ preventScroll: true });
+  }
+
+  const profileErrors = (form, p) => {
+    const v = (k) => form.elements[k].value.trim();
+    const next = {
+      firstName: v("first"), lastName: v("last"), email: v("email").toLowerCase(),
+      birthday: v("birthday"), position: v("position"), role: v("role") || (p ? p.role : ""), branch: v("branch"),
+    };
+    const err = (k, msg) => setFieldError(form.elements[k], msg);
+    if (!next.firstName) err("first", "Enter their first name.");
+    if (!next.lastName) err("last", "Enter their last name.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email)) err("email", "Enter an email like name@company.com.");
+    else if (team.some((x) => x !== p && x.email.toLowerCase() === next.email)) err("email", "Someone with this email already has access.");
+    if (!next.birthday) err("birthday", "Enter their birthday.");
+    else if (next.birthday > today()) err("birthday", "Birthday can't be in the future.");
+    if (!next.position) err("position", "Enter their company position.");
+    if (!next.role) err("role", "Choose a role.");
+    if (!next.branch) err("branch", "Choose a branch.");
+    return next;
+  };
+
+  $("#settings-panel").addEventListener("submit", (e) => {
+    if (e.target.id !== "user-form") return;
+    e.preventDefault();
+    const form = e.target;
+    const p = profileId === "new" ? null : team.find((x) => x.id === profileId);
+    const next = profileErrors(form, p);
+    const bad = form.querySelector('[aria-invalid="true"]');
+    if (bad) { bad.focus(); return; }
+    next.name = `${next.firstName} ${next.lastName}`;
+    if (!p) {
+      team.push({ id: `u${Date.now()}`, ...next, status: "invited", seen: "Invite sent just now", _new: true });
+      saveTeam(); userQuery = ""; location.hash = "#settings/users";
+      toast(`${next.name} added. Invite sent to ${next.email}`);
+      return;
+    }
+    const prev = { ...p };
+    const roleChanged = next.role !== p.role;
+    Object.assign(p, next);
+    saveTeam();
+    if (p.email === session.email) renderMe();
+    location.hash = "#settings/users";
+    toast(roleChanged ? `${p.firstName} is now ${aRole(p.role)}` : `${p.name}'s profile saved`, () => {
+      Object.assign(p, prev); saveTeam(); renderSettings(); if (p.email === session.email) renderMe();
+    });
+  });
+  $("#settings-panel").addEventListener("change", (e) => {
+    if (e.target.id === "user-role") { setFieldError(e.target, ""); $("#user-role-hint").textContent = (ROLES.find((r) => r.id === e.target.value) || {}).desc || ""; }
+    if (e.target.id === "user-branch") setFieldError(e.target, "");
+  });
+
+  /* Reset password asks first, then sends the link */
+  let resetBtn = null;
+  $("#reset-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const p = team.find((x) => x.id === profileId);
+    $("#reset-modal").close();
+    if (!p) return;
+    if (resetBtn && resetBtn.isConnected) { resetBtn.disabled = true; resetBtn.innerHTML = `${ICON.check}Reset link sent`; }
+    toast(`Password reset link sent to ${p.email}`);
+  });
+
+  $("#settings-panel").addEventListener("input", (e) => {
+    if (e.target.id === "user-search") { userQuery = e.target.value; renderUserRows(); return; }
+    if (e.target.closest("#user-form") && e.target.getAttribute("aria-invalid") === "true") setFieldError(e.target, "");
+  });
+  const usersClick = (e) => {
+    const act = e.target.closest("[data-act]");
+    const p = team.find((x) => x.id === profileId);
+    if (!act || !p) return;
+    if (act.dataset.act === "resend") { p.seen = "Invite sent just now"; saveTeam(); renderSettings(); toast(`Invite sent again to ${p.email}`); }
+    if (act.dataset.act === "reset-password") {
+      resetBtn = act;
+      $("#reset-sub").innerHTML = `We'll send a password reset link to <strong>${esc(p.email)}</strong>. Their current password keeps working until they use it.`;
+      $("#reset-modal").showModal();
+      $("#reset-submit").focus();
+    }
+    if (act.dataset.act === "remove") {
+      const idx = team.indexOf(p);
+      team.splice(idx, 1); saveTeam(); location.hash = "#settings/users";
+      toast(`${p.name} removed`, () => { team.splice(idx, 0, p); saveTeam(); renderSettings(); });
+    }
+  };
+
   $("#settings-panel").addEventListener("click", (e) => {
+    if (settingsItem === USERS.id) { usersClick(e); return; }
     const btn = e.target.closest("[data-act]");
     if (!btn) return;
     const item = CONFIG_ITEMS.find((c) => c.id === settingsItem);
