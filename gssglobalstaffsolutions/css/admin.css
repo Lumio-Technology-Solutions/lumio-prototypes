@@ -422,9 +422,10 @@ img { display: block; max-width: 100%; }
 
 /* ---------- System configuration ---------- */
 .settings { margin-top: 32px; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 24px; align-items: start; }
-.settings__nav { position: sticky; top: 96px; display: flex; flex-direction: column; gap: 20px; }
-.settings__group { display: flex; flex-direction: column; gap: 6px; }
-.settings__label { padding: 0 16px 2px; font-size: var(--fs-xs); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--slate); }
+.settings__nav { position: sticky; top: 96px; display: flex; flex-direction: column; gap: 6px; }
+/* User management has no side nav: the panel takes the full width */
+.settings--single { grid-template-columns: minmax(0, 1fr); }
+.settings__nav[hidden] { display: none; }
 .settings__link {
   display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--r-md);
   text-decoration: none; color: var(--ink); transition: background-color .2s, box-shadow .2s;
@@ -444,6 +445,9 @@ img { display: block; max-width: 100%; }
 .settings__head h2 { font-size: var(--fs-lg); }
 .settings__head p { margin-top: 6px; color: var(--slate); max-width: 36rem; }
 .settings__readonly { margin-top: 20px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--sky-50); font-size: var(--fs-sm); color: var(--slate); }
+.settings__readonly--top { margin-top: 0; }
+.settings__readonly--top + .users-bar { margin-top: 20px; }
+.settings__panel > .users-bar:first-child { margin-top: 0; }
 
 .config-list { margin-top: 20px; border-top: 1px solid var(--line-soft); counter-reset: cfg; }
 .config-row {
@@ -722,8 +726,6 @@ body.has-full-editor { overflow: hidden; }
 @media (max-width: 1100px) {
   .settings { grid-template-columns: 1fr; }
   .settings__nav { position: static; flex-direction: row; gap: 6px; overflow-x: auto; }
-  .settings__group { display: contents; }
-  .settings__label { display: none; }
   .settings__link { flex: 1 0 220px; }
   .jobform__bar { top: 64px; }
   .list--applicants .list__head, .list--applicants .list__row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) 110px 200px; }
@@ -748,6 +750,9 @@ body.has-full-editor { overflow: hidden; }
   .topbar__inner { grid-template-columns: auto 1fr auto; }
   .topbar__tag, .me__name { display: none; }
   .switch { justify-self: center; }
+  /* Four tabs only fit as icons here; the label stays for screen readers */
+  .switch a { padding: 9px 12px; }
+  .switch a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @media (max-width: 640px) {
   .settings__head { flex-wrap: wrap; }
@@ -765,8 +770,6 @@ body.has-full-editor { overflow: hidden; }
   .profile__card { padding: 18px 16px; }
   .profile__actions { width: 100%; }
   .profile__actions .btn { flex: 1; }
-  .switch a { padding: 9px 12px; }
-  .switch a span { display: none; }
   .list__head { display: none; }
   .list--jobs .list__row { grid-template-columns: minmax(0, 1fr) 44px; gap: 10px 12px; padding: 16px; }
   .list--jobs .list__row > :not(.cell-title):not(.row-menu) { grid-column: 1; }

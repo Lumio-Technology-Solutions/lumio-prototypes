@@ -252,24 +252,33 @@
   });
 
   /* ---------- Views ---------- */
-  const views = { jobs: $("#view-jobs"), applicants: $("#view-applicants"), settings: $("#view-settings") };
-  const titles = { jobs: "Jobs | GSS admin", applicants: "Applicants | GSS admin", settings: "Settings | GSS admin" };
+  // System config and User management share one section; the router fills it for either
+  const views = { jobs: $("#view-jobs"), applicants: $("#view-applicants"), config: $("#view-settings"), users: $("#view-settings") };
+  const titles = { jobs: "Jobs | GSS admin", applicants: "Applicants | GSS admin" };
   const route = () => {
     closeMenu();
-    const [top, sub, third] = location.hash.slice(1).split("/");
+    const parts = location.hash.slice(1).split("/");
+    // Old #settings/... links now live under #config/... or #users/...
+    if (parts[0] === "settings") {
+      const rest = parts.slice(1);
+      location.replace(`#${rest[0] === USERS.id ? ["users", ...rest.slice(1)].join("/") : ["config", ...rest].join("/")}`);
+      return;
+    }
+    const [top, sub] = parts;
     const v = views[top] ? top : "jobs";
     if (v === "applicants") { appJob = sub && jobs.some((j) => j.id === decodeURIComponent(sub) && j.status !== "draft") ? decodeURIComponent(sub) : ""; renderApplicants(); }
-    if (v === "settings") {
-      settingsItem = sub === USERS.id || CONFIG_ITEMS.some((c) => c.id === sub) ? sub : CONFIG_ITEMS[0].id;
-      // #settings/users/new adds someone, #settings/users/<id> opens their profile
-      profileId = settingsItem === USERS.id && third && (third === "new" || team.some((p) => p.id === decodeURIComponent(third))) ? decodeURIComponent(third) : "";
+    if (v === "config") { settingsItem = CONFIG_ITEMS.some((c) => c.id === sub) ? sub : CONFIG_ITEMS[0].id; profileId = ""; renderSettings(); }
+    if (v === "users") {
+      settingsItem = USERS.id;
+      // #users/new adds someone, #users/<id> opens their profile
+      profileId = sub && (sub === "new" || team.some((p) => p.id === decodeURIComponent(sub))) ? decodeURIComponent(sub) : "";
       renderSettings();
     }
-    Object.entries(views).forEach(([k, el]) => { el.hidden = k !== v; });
+    Object.values(views).forEach((el) => { el.hidden = el !== views[v]; });
     document.querySelectorAll(".switch a").forEach((a) => {
       if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
-    document.title = v === "settings" ? `${settingsItem === USERS.id ? (profileId ? "User profile" : "User management") : "System configuration"} | GSS admin` : titles[v];
+    document.title = v === "users" ? `${profileId ? "User profile" : "User management"} | GSS admin` : v === "config" ? "System configuration | GSS admin" : titles[v];
     window.scrollTo(0, 0);
   };
   window.addEventListener("hashchange", route);
@@ -747,33 +756,26 @@
     plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   };
 
-  /* Settings has two groups in its side nav: System configuration (the job
-     form's lists) and User management (who can sign in, and their role). */
-  const USERS = {
-    id: "users", name: "Users",
-    icon: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.8a3 3 0 0 1 0 5.4M17.5 14.2A5.5 5.5 0 0 1 20.5 19"/></svg>',
-  };
+  /* Two top-level sections share one layout: System configuration (the job
+     form's lists, with a side nav) and User management (who can sign in, and
+     their role). */
+  const USERS = { id: "users" };
   const navLink = (id, icon, name, meta) => `
-      <a href="#settings/${id}" class="settings__link" ${id === settingsItem ? 'aria-current="page"' : ""}>
+      <a href="#config/${id}" class="settings__link" ${id === settingsItem ? 'aria-current="page"' : ""}>
         <span class="settings__icon" aria-hidden="true">${icon}</span>
         <span class="settings__text"><strong>${name}</strong><span>${meta}</span></span>
       </a>`;
-  const usersMeta = () => {
-    const invited = team.filter((p) => p.status === "invited").length;
-    return `${plural(team.length, "user")}${invited ? `, ${invited} invited` : ""}`;
-  };
 
   const renderSettings = () => {
     const editable = canEditSettings();
-    $("#settings-nav").innerHTML = `
-      <div class="settings__group" role="group" aria-labelledby="settings-g-config">
-        <p class="settings__label" id="settings-g-config">System configuration</p>
-        ${CONFIG_ITEMS.map((c) => navLink(c.id, c.icon, c.name, countOf(config[c.key].length, c.one))).join("")}
-      </div>
-      <div class="settings__group" role="group" aria-labelledby="settings-g-users">
-        <p class="settings__label" id="settings-g-users">User management</p>
-        ${navLink(USERS.id, USERS.icon, USERS.name, usersMeta())}
-      </div>`;
+    const isUsers = settingsItem === USERS.id;
+    $("#settings-h").textContent = isUsers ? "User management" : "System configuration";
+    $("#settings-desc").textContent = isUsers
+      ? "Manage your team members and what their role lets them do."
+      : "Set up the options your team picks from when posting a job.";
+    $("#settings").classList.toggle("settings--single", isUsers);
+    $("#settings-nav").hidden = isUsers;
+    $("#settings-nav").innerHTML = CONFIG_ITEMS.map((c) => navLink(c.id, c.icon, c.name, countOf(config[c.key].length, c.one))).join("");
 
     if (settingsItem === USERS.id) { if (profileId) renderProfile(); else renderUsers(editable); return; }
     const item = CONFIG_ITEMS.find((c) => c.id === settingsItem);
@@ -980,14 +982,8 @@
 
   function renderUsers(editable) {
     $("#settings-panel").innerHTML = `
-      <div class="settings__head">
-        <div>
-          <h2>User management</h2>
-          <p>Manage your team members and what their role lets them do.</p>
-        </div>
-      </div>
       ${editable ? "" : `
-      <p class="settings__readonly">Only owners and admins can add or edit users.</p>`}
+      <p class="settings__readonly settings__readonly--top">Only owners and admins can add or edit users.</p>`}
       <div class="users-bar">
         <h3>All users <span class="num" id="user-count">(${team.length})</span></h3>
         <div class="users-bar__end">
@@ -996,7 +992,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
             <input class="input" type="search" id="user-search" placeholder="Search by name, email or position" value="${esc(userQuery)}">
           </label>
-          ${editable ? `<a class="btn btn--navy" href="#settings/users/new">${IC.plus}Add user</a>` : ""}
+          ${editable ? `<a class="btn btn--navy" href="#users/new">${IC.plus}Add user</a>` : ""}
         </div>
       </div>
       <div class="user-table" id="user-table" role="table" aria-label="Users"></div>`;
@@ -1029,7 +1025,7 @@
           <div class="user-row__role" role="cell"><span class="user-row__label">Role</span>${esc(roleName(p.role))}</div>
           <div role="cell"><span class="status status--${p.status}" title="${esc(p.seen)}">${p.status === "active" ? "Active" : "Invited"}</span></div>
           <div class="user-row__act" role="cell">
-            ${editable || isMe ? `<a class="btn btn--quiet user-row__edit" href="#settings/users/${encodeURIComponent(p.id)}" aria-label="Edit ${esc(p.name)}">${IC.pencil}Edit</a>` : ""}
+            ${editable || isMe ? `<a class="btn btn--quiet user-row__edit" href="#users/${encodeURIComponent(p.id)}" aria-label="Edit ${esc(p.name)}">${IC.pencil}Edit</a>` : ""}
           </div>
         </div>`;
       }).join("") : `
@@ -1067,7 +1063,7 @@
     const dis = locked ? "disabled" : "";
     $("#settings-panel").innerHTML = `
       <form id="user-form" class="profile" novalidate autocomplete="off">
-        <a class="profile__back" href="#settings/users"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 4-4 4 4 4"/></svg>All users</a>
+        <a class="profile__back" href="#users"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 4-4 4 4 4"/></svg>All users</a>
         <div class="settings__head profile__head">
           <div>
             <h2>${p ? "User profile" : "Add user"}</h2>
@@ -1076,7 +1072,7 @@
               : "We'll email them a link to set their password and sign in."}</p>
           </div>
           <div class="profile__actions">
-            <a class="btn btn--line" href="#settings/users">Cancel</a>
+            <a class="btn btn--line" href="#users">Cancel</a>
             ${locked ? "" : `<button class="btn btn--navy" type="submit">${p ? "Save" : "Add user"}</button>`}
           </div>
         </div>
@@ -1108,7 +1104,7 @@
                 <option value="">Select branch</option>
                 ${branchOpts.map((b) => `<option ${p && b === p.branch ? "selected" : ""}>${esc(b)}</option>`).join("")}
               </select>
-              <p class="field__hint" id="user-branch-hint">Branches come from <a href="#settings/locations">Locations</a>.</p>
+              <p class="field__hint" id="user-branch-hint">Branches come from <a href="#config/locations">Locations</a>.</p>
               <p class="field__error" id="user-branch-error" role="alert"></p>
             </div>
           </div>
@@ -1156,7 +1152,7 @@
     next.name = `${next.firstName} ${next.lastName}`;
     if (!p) {
       team.push({ id: `u${Date.now()}`, ...next, status: "invited", seen: "Invite sent just now", _new: true });
-      saveTeam(); userQuery = ""; location.hash = "#settings/users";
+      saveTeam(); userQuery = ""; location.hash = "#users";
       toast(`${next.name} added. Invite sent to ${next.email}`);
       return;
     }
@@ -1165,7 +1161,7 @@
     Object.assign(p, next);
     saveTeam();
     if (p.email === session.email) renderMe();
-    location.hash = "#settings/users";
+    location.hash = "#users";
     toast(roleChanged ? `${p.firstName} is now ${aRole(p.role)}` : `${p.name}'s profile saved`, () => {
       Object.assign(p, prev); saveTeam(); renderSettings(); if (p.email === session.email) renderMe();
     });
@@ -1203,7 +1199,7 @@
     }
     if (act.dataset.act === "remove") {
       const idx = team.indexOf(p);
-      team.splice(idx, 1); saveTeam(); location.hash = "#settings/users";
+      team.splice(idx, 1); saveTeam(); location.hash = "#users";
       toast(`${p.name} removed`, () => { team.splice(idx, 0, p); saveTeam(); renderSettings(); });
     }
   };
