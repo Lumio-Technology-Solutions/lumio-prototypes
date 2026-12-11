@@ -58,6 +58,32 @@ const fingerprint = async (html, projectDir) => {
   return out;
 };
 
+// GitHub Pages lets browsers keep a page for 10 minutes, but always serves the
+// newest script whatever ?v= says. So for a while after a deploy, a cached old
+// page can load a newer script that expects markup the page doesn't have, and
+// the script stops halfway, leaving the page half drawn. This goes first in
+// every page: if one of the site's own scripts throws while the page starts,
+// it loads a fresh copy of the page once (?fresh= skips both caches), then
+// tidies the address. It never reloads twice in a row, so a real bug can't loop.
+const RECOVER = `<script>
+(function () {
+  var KEY = "fresh-reload", started = Date.now();
+  try {
+    var here = new URL(location.href);
+    if (here.searchParams.has("fresh")) { here.searchParams.delete("fresh"); history.replaceState(history.state, "", here); }
+  } catch (e) {}
+  setTimeout(function () { try { sessionStorage.removeItem(KEY); } catch (e) {} }, 15000);
+  addEventListener("error", function (e) {
+    if (Date.now() - started > 8000 || !e.filename || e.filename.indexOf(location.origin) !== 0) return;
+    try { if (sessionStorage.getItem(KEY)) return; sessionStorage.setItem(KEY, "1"); } catch (err) { return; }
+    var url = new URL(location.href);
+    url.searchParams.set("fresh", Date.now());
+    location.replace(url);
+  });
+})();
+</script>`;
+const withRecover = html => html.replace(/<head[^>]*>/i, m => `${m}\n${RECOVER}`);
+
 const CONFIG_PATH = path.join(SRC, 'config.json');
 const config = JSON.parse(await readFile(CONFIG_PATH, 'utf8'));
 
@@ -97,7 +123,7 @@ for (const project of config.projects) {
   const iconTag = await fingerprint('<link rel="icon" type="image/png" href="assets/favicon.png">', project.dir);
   const icon = iconTag.includes('?v=') ? iconTag : '';
   for (const page of pages) {
-    const source = await fingerprint(await readFile(path.join(SRC, project.dir, page), 'utf8'), project.dir);
+    const source = withRecover(await fingerprint(await readFile(path.join(SRC, project.dir, page), 'utf8'), project.dir));
     const payload = await encrypt(key, salt, source, { project: project.dir });
     const html = lockPage.replaceAll('{{NAME}}', project.name)
       .replace('{{ICON}}', icon)
