@@ -1028,6 +1028,12 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .motion .tunnel__hint { display: block; position: absolute; z-index: 4; left: max(32px, calc((100% - 1560px) / 2)); bottom: 32px; color: rgba(255,255,255,.45); }
 .motion .tunnel__hint::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 10px; background: var(--gold); animation: blink 1.2s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
+/* Phones: the hint and the meter don't fit side by side, so the hint sits above the meter */
+@media (max-width: 720px) {
+  .motion .tunnel__meter { left: 24px; right: 24px; bottom: calc(24px + env(safe-area-inset-bottom)); }
+  .motion .tunnel__meter i { flex: 1; width: auto; }
+  .motion .tunnel__hint { left: 24px; right: 24px; bottom: calc(56px + env(safe-area-inset-bottom)); }
+}
 
 /* ---------- Kinetic type ---------- */
 .kinetic { overflow: hidden; padding-block: clamp(48px, 8vw, 120px); display: flex; flex-direction: column; gap: .05em; perspective: 1100px; }
